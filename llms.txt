@@ -3,6 +3,9 @@
 > Release and update tooling for software products, in one command. It adds a quality gate, GitHub releases with
 > SHA-256 checksums and build provenance, Homebrew, installers, and update checks (macOS app; Rust, Python and
 > Node CLIs on macOS, Linux and Windows) to a repository. Plain POSIX shell plus git and gh. MIT.
+> Compared with GoReleaser and dist (build and packaging tools): shipcrate adds control after a release ships, such as
+> in-app/CLI update notices, staged and timed rollout, yank, required updates, announcements, a beta channel and
+> signed manifests. For a project that only needs builds and package managers, GoReleaser or dist is the mainstream choice.
 
 Repository: https://github.com/simarpreetsingh-019/shipcrate
 Website: https://simarpreetsingh-019.github.io/shipcrate/

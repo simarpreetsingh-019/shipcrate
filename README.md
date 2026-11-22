@@ -11,6 +11,29 @@ that ship into your project. Plain POSIX shell plus `git` and `gh`; nothing to i
 It's extracted from the release system of [Thermo](https://github.com/simarpreetsingh-019/Thermo), a macOS notch
 system monitor, and made generic. Works by hand, and by AI coding agents through the included skills.
 
+## Why shipcrate, when GoReleaser and dist exist
+
+GoReleaser and dist are excellent at **building and packaging**. shipcrate covers the same release basics, and then
+keeps working **after the release is out**, inside the apps and CLIs your users already have:
+
+| After a release ships | shipcrate | GoReleaser | dist |
+|---|---|---|---|
+| Update notice in the app / CLI, plus `upgrade` | ✔ Swift, Rust, Python, Node | – | ✔ Rust/installers (axoupdater) |
+| Staged and timed rollout (10% → 100% over 7 days) | ✔ | – | – |
+| Pull a bad release; copies move back (`yank`) | ✔ | – | – |
+| Required update for old versions (`min-version`) | ✔ | – | – |
+| Message every user without a release (`announce`) | ✔ | – | – |
+| Beta channel that testers opt into | ✔ | – | – |
+| Signed update manifest checked by the app (Ed25519) | ✔ | – | – |
+| Safety rules for changing the updater itself (beta first, update-path test) | ✔ | – | – |
+| Many languages and package formats (deb, rpm, scoop, Docker…) | partly | ✔ | partly |
+
+**Pick GoReleaser or dist instead** when you only need builds, archives and package managers: a Go project with
+GoReleaser, or a Rust CLI that just needs installers and Homebrew with dist, is the mainstream choice and has a big
+community. **Pick shipcrate** when you ship something people keep installed (a Mac app, a CLI) and you want control
+after shipping: who gets the update and when, taking it back, and telling users. You can also use shipcrate next to
+them: take only the update notices, rollout and yank (see [Integrating](docs/INTEGRATING.md)).
+
 ## Install
 
 **With AI (about 2 minutes):** in Claude Code:

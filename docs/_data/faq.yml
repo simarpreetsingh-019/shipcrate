@@ -1,6 +1,8 @@
 # One source for the FAQ section on the home page and its FAQPage structured data (search engines, AI answers).
 - q: What is shipcrate?
   a: shipcrate is a free, open-source release and update toolkit. One command adds a quality gate, GitHub releases with SHA-256 checksums and build provenance, Homebrew packaging, installers and in-app or CLI update checks to your project.
+- q: How is shipcrate different from GoReleaser or dist?
+  a: GoReleaser and dist are excellent at building and packaging, and they're the mainstream choice when that's all you need. shipcrate covers the release basics too, then keeps working after the release is out, inside the apps and CLIs your users already have. It offers update notices with an upgrade command, staged and timed rollout, pulling a bad release (yank), required updates for old versions, messages to every user, a beta channel and a signed update manifest. You can also use those parts next to GoReleaser or dist.
 - q: Do I need to install anything?
   a: No. shipcrate is plain POSIX shell. You need git and the GitHub CLI (gh). Clone the repository and run shipcrate init in your project.
 - q: Which platforms and languages does it support?
