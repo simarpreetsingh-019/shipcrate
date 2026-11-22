@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- **`shipcrate sync --take FILE`** (repeatable): use shipcrate's version of a file you edited, with no question, so agents and scripts can do it too (before: `sync --show FILE | patch -p0`). Works for files outside shipcrate's folders too (`install.sh`, workflows). Paths outside the project are refused; your version stays in git history. Found while testing 0.6.0 on Thermo and msh.
+
 ## [0.6.0] - 2026-11-23
 
 ### Added

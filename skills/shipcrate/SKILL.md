@@ -71,7 +71,8 @@ If `shipcrate` is installed, prefer it: `shipcrate doctor`, `check`, `changelog 
 
 ## Updating shipcrate in a project that's live
 
-`shipcrate sync` (only from a shipcrate release) → review the diff, and update the user's own copy of the updater by
+`shipcrate sync` (only from a shipcrate release) → review the diff (`shipcrate sync --show FILE`; to replace an edited
+file with shipcrate's version, ask the user, then `shipcrate sync --yes --take FILE`), and update the user's own copy of the updater by
 hand if they moved it → release a beta (`X.Y.Z-beta.1`) → `sh scripts/update-path-test.sh X.Y.Z` → stable release
 (timed rollout by default). Don't use the `--skip-*` flags unless the user asks.
 

@@ -8,6 +8,7 @@
 #   shipcrate doctor                   check this project's setup and explain any fixes
 #   shipcrate sync [--dry-run]         refresh shipcrate's own files in a project from this shipcrate release
 #   shipcrate sync --show FILE         compare one of your files (install.sh, a workflow…) with shipcrate's version
+#   shipcrate sync --take FILE         use shipcrate's version of FILE even if you edited it (repeatable; no question)
 #
 # Every day (run inside a project; they call the project's own scripts/):
 #   shipcrate check [--quick|--release]        the quality gate
@@ -108,11 +109,13 @@ compare_pieces() {
 # Refresh the files shipcrate owns (scripts/, tests/shipcrate/, .githooks/, updater/) from this shipcrate version.
 # Everything else (release.conf values, workflows, installers, your code) is left alone and only reported.
 sync_project() {
-  DRYS=0; YESS=0; DEV=0; SHOW=""; NEXTA=""
+  DRYS=0; YESS=0; DEV=0; SHOW=""; NEXTA=""; TAKE=" "
   for a in "$@"; do
     if [ "$NEXTA" = show ]; then SHOW="$a"; NEXTA=""; continue; fi
-    case "$a" in --dry-run|-n) DRYS=1 ;; --yes|-y) YESS=1 ;; --allow-dev) DEV=1 ;; --show) NEXTA=show ;; *) die "sync: unknown option $a" ;; esac
+    if [ "$NEXTA" = take ]; then TAKE="$TAKE${a#./} "; NEXTA=""; continue; fi
+    case "$a" in --dry-run|-n) DRYS=1 ;; --yes|-y) YESS=1 ;; --allow-dev) DEV=1 ;; --show) NEXTA=show ;; --take) NEXTA=take ;; *) die "sync: unknown option $a" ;; esac
   done
+  [ -z "$NEXTA" ] || die "sync: --$NEXTA needs a file"
   P=$(project); cd "$P"; . ./release.conf
   if ! kit_release && [ $DEV = 0 ]; then
     die "this shipcrate ($KIT) isn't a release (rule: sync only from releases). Install a release (brew upgrade shipcrate / shipcrate self-update), or pass --allow-dev for a throwaway copy"
@@ -129,6 +132,12 @@ sync_project() {
     if [ -f "$SHOW" ]; then diff -u "$SHOW" "$W/new/$SHOW" | sed "2s|^+++ .*|+++ shipcrate's $SHOW|" || true; else cat "$W/new/$SHOW"; fi
     return 0
   fi
+  took() { case "$TAKE" in *" $1 "*) return 0 ;; esac; return 1; }
+  # --take FILE: use shipcrate's version of FILE even though you edited it (no question; your version stays in git)
+  for t in $TAKE; do
+    case "$t" in /*|*..*) die "sync: --take $t: use a path inside the project, like scripts/release.sh" ;; esac
+    [ -f "$W/new/$t" ] || die "sync: shipcrate has no $t for this project (see: shipcrate sync --dry-run)"
+  done
   say "shipcrate sync: ${SHIPCRATE_VERSION:-unknown} → $KIT_VERSION ($P)"
   # .shipcrate/files.sha256 remembers what sync wrote last time: a file that no longer matches was edited by you.
   REC=.shipcrate/files.sha256; : > "$W/apply"; : > "$W/edited"
@@ -137,7 +146,8 @@ sync_project() {
     if [ ! -f "$f" ]; then say "  + $f (new)"; echo "$f" >> "$W/apply"
     elif ! cmp -s "$W/new/$f" "$f"; then
       n=$(diff "$f" "$W/new/$f" | grep -c '^[<>]')
-      if grep -q "^$(sha "$f")  $f\$" "$REC" 2>/dev/null; then say "  ~ $f ($n lines differ)"; echo "$f" >> "$W/apply"
+      if took "$f"; then say "  ~ $f ($n lines differ; --take: shipcrate's version replaces your edits, which stay in git history)"; echo "$f" >> "$W/apply"
+      elif grep -q "^$(sha "$f")  $f\$" "$REC" 2>/dev/null; then say "  ~ $f ($n lines differ)"; echo "$f" >> "$W/apply"
       else say "  ✎ $f has your own edits ($n lines differ from the new version)"; echo "$f" >> "$W/edited"; fi
     fi
   done
@@ -159,7 +169,7 @@ sync_project() {
     say "  - $ST starts a runner every day, but STATS_SNAPSHOTS is off: it does nothing and uses Actions minutes"; STATS_DEL=1
   fi
   compare_pieces
-  if [ $DRYS = 1 ]; then say ""; say "Dry run: nothing changed."; return 0; fi
+  if [ $DRYS = 1 ]; then for t in $TAKE; do say "  would take shipcrate's $t"; done; say ""; say "Dry run: nothing changed."; return 0; fi
   if [ -s "$W/apply" ] && [ $YESS = 0 ]; then printf 'Update the %s unedited file(s)? [y/N] ' "$(wc -l < "$W/apply" | tr -d ' ')"; read -r ok </dev/tty; case "$ok" in y|Y|yes) ;; *) say "cancelled"; return 1 ;; esac; fi
   while IFS= read -r f; do [ -n "$f" ] && mkdir -p "$(dirname "$f")" && cp -p "$W/new/$f" "$f"; done < "$W/apply"
   [ $STATS_ADD = 1 ] && mkdir -p .github/workflows && cp -p "$W/new/$ST" "$ST" && say "  added $ST (daily download snapshot)"
@@ -170,11 +180,17 @@ sync_project() {
   fi
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    if [ $YESS = 1 ]; then say "  kept your edited $f (compare: diff $f <(new)); rerun without --yes to choose"; continue; fi
+    if took "$f"; then cp -p "$W/new/$f" "$f"; say "  took shipcrate's $f (--take; your version stays in git history)"; continue; fi
+    if [ $YESS = 1 ]; then say "  kept your edited $f (compare: shipcrate sync --show $f; take ours: shipcrate sync --take $f)"; continue; fi
     diff -u "$f" "$W/new/$f" | head -40
     printf '%s has your edits. Replace it with the new version (your edits are lost; they stay in git history)? [y/N] ' "$f"
     read -r ok </dev/tty; case "$ok" in y|Y|yes) cp -p "$W/new/$f" "$f"; say "  replaced $f" ;; *) say "  kept $f" ;; esac
   done < "$W/edited"
+  for t in $TAKE; do   # files outside shipcrate's own folders (ci.yml, install.sh, SECURITY.md…): only when asked
+    case "$t" in scripts/*|tests/shipcrate/*|.githooks/*|updater/*) continue ;; esac
+    cmp -s "$W/new/$t" "$t" 2>/dev/null && continue
+    mkdir -p "$(dirname "$t")"; cp -p "$W/new/$t" "$t"; say "  took shipcrate's $t (--take; your version stays in git history)"
+  done
   # remember what's now in place (edited files keep their current checksum, so they stay "yours")
   mkdir -p .shipcrate
   (cd "$W/new" && find scripts tests/shipcrate .githooks updater -type f 2>/dev/null | sort) | while IFS= read -r f; do

@@ -73,6 +73,18 @@ sed -i.bak "s/^STATS_SNAPSHOTS=.*/STATS_SNAPSHOTS='on'/" "$SN/release.conf" && r
 ( cd "$SN" && git init -q && sh "$OLDPWD/bin/shipcrate" sync --allow-dev --yes >/dev/null 2>&1 )
 [ -f "$SN/.github/workflows/stats.yml" ] && ok "sync adds the Stats workflow when snapshots are turned on" || bad "sync didn't add stats.yml"
 
+# sync --take FILE: shipcrate's version of an edited file, without questions; other edits stay; bad paths refused.
+K="$PWD"
+echo "# my edit" >> "$SN/scripts/release.sh"; echo "# my edit" >> "$SN/scripts/check.sh"; echo "# mine" >> "$SN/install.sh"
+( cd "$SN" && sh "$K/bin/shipcrate" sync --allow-dev --yes --take scripts/release.sh --take install.sh > "$WORK/take.log" 2>&1 )
+! grep -q '# my edit' "$SN/scripts/release.sh" && grep -q '# my edit' "$SN/scripts/check.sh" && ! grep -q '# mine' "$SN/install.sh" \
+  && ok "sync --take replaces only the named edited files" || bad "sync --take: $(cat "$WORK/take.log" | tail -3)"
+( cd "$SN" && sh "$K/bin/shipcrate" sync --allow-dev --yes >/dev/null 2>&1 ); grep -q '# my edit' "$SN/scripts/check.sh" \
+  && ( cd "$SN" && sh "$K/bin/shipcrate" sync --allow-dev --yes --dry-run 2>&1 | grep -q '~ scripts/release.sh' ) && bad "a taken file isn't recorded as shipcrate's" || ok "a taken file is recorded as shipcrate's again"
+for t in ../etc/passwd /etc/passwd scripts/nope.sh; do
+  ( cd "$SN" && sh "$K/bin/shipcrate" sync --allow-dev --yes --take "$t" >/dev/null 2>&1 ) && bad "sync --take accepted $t"
+done; ok "sync --take refuses paths outside the project and unknown files"
+
 # webhook-test.sh: valid sample bodies, a valid Postman collection, and a full run against the demo receiver.
 WH="$WORK/wh"; mkdir -p "$WH"; sh bin/shipcrate init "$WH" --yes --name wh --type cli --lang python --repo e/wh >/dev/null
 okj=1; for e in release security announcement yank; do (cd "$WH" && sh scripts/webhook-test.sh --print $e) | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null || okj=0; done

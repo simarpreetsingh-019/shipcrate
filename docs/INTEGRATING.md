@@ -20,6 +20,8 @@ shipcrate adds to what a project already has and never replaces it silently. `sh
 
 - **Installer:** yours is kept. `shipcrate sync --show install.sh` shows the difference (shipcrate's checks the signed
   manifest, SHA-256 and provenance, and keeps the old copy for rollback).
+- **Take shipcrate's version anyway:** `shipcrate sync --take scripts/release.sh` (repeatable) replaces just that
+  file, with no question, so it also works for agents and scripts. Your version stays in git history.
 - **Updater copy:** yours is kept. Diff it against `updater/` and take the changes when you choose.
 - **Release script:** yours is kept. Call `scripts/release.sh` from it to get the safety rules.
 - **Signed updates (Ed25519):** off until you choose. `sh scripts/keygen.sh` explains what changes (your app also
