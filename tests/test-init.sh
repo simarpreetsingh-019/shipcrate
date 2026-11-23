@@ -234,6 +234,14 @@ printf 'on:\n  workflow_dispatch:\njobs:\n  r:\n    steps:\n      - uses: softpr
 sh bin/shipcrate init "$MD" --yes --type cli --lang rust --repo o/md --tap none >/dev/null
 grep -q "^RELEASE_BY='workflow:release.yml'" "$MD/.github/../release.conf" 2>/dev/null || grep -q "^RELEASE_BY='workflow:release.yml'" "$MD/release.conf" \
   && ok "hand-started release workflow detected (the one making GitHub releases wins over a package publisher)" || bad "manual release workflow: $(grep '^RELEASE_BY' "$MD/release.conf")"
+# The command users type, not the package name: Cargo [[bin]] in a workspace member (ast-grep), package.json bin
+BN="$WORK/binname"; mkdir -p "$BN/crates/cli"; printf '[workspace]\nmembers = ["crates/*"]\n' > "$BN/Cargo.toml"
+printf '[package]\nname = "ast-grep-cli"\nversion = "0.51.3"\n\n[[bin]]\nname = "ast-grep"\npath = "src/main.rs"\n' > "$BN/crates/cli/Cargo.toml"
+sh bin/shipcrate init "$BN" --yes --name ast-grep --type cli --lang rust --repo o/ag --tap none >/dev/null
+BJ="$WORK/binjs"; mkdir -p "$BJ"; printf '{\n\t"name": "apify-cli",\n\t"version": "1.0.0",\n\t"bin": {\n\t\t"actor": "a.js",\n\t\t"apify": "b.js"\n\t}\n}\n' > "$BJ/package.json"
+sh bin/shipcrate init "$BJ" --yes --type cli --lang node --repo o/apify-cli --tap none >/dev/null
+grep -q "^BINARY='ast-grep'" "$BN/release.conf" && grep -q "^BINARY='apify'" "$BJ/release.conf" \
+  && ok "binary = the command users type (Cargo [[bin]] in a workspace; package.json bin matching the package)" || bad "binary names: $(grep -h '^BINARY' "$BN/release.conf" "$BJ/release.conf" | tr '\n' ' ')"
 ANO="$WORK/ad-no"; mkdir -p "$ANO"; cp "$AD/Cargo.toml" "$AD/dist-workspace.toml" "$ANO/"
 sh bin/shipcrate init "$ANO" --yes --no-adopt --type cli --lang rust --repo o/xl >/dev/null
 grep -q "^RELEASE_BY='shipcrate'" "$ANO/release.conf" && [ -f "$ANO/.github/workflows/release.yml" ] && ok "--no-adopt keeps shipcrate's own release workflow" || bad "--no-adopt ignored"

@@ -15,7 +15,7 @@ manifest_meta() {
   done
   # package.json (a scoped name @org/tool gives "tool"; manifest_meta package gives the full name)
   f=$1; [ "$f" = package ] && f=name
-  [ -f package.json ] && v=$(sed -n "s/^  \"$f\"[ ]*:[ ]*\"\([^\"]*\)\".*/\1/p" package.json | head -1) && [ -n "$v" ] && {
+  [ -f package.json ] && v=$(sed -n "s/^[[:space:]]*\"$f\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" package.json | head -1) && [ -n "$v" ] && {
     [ "$1" = name ] && v=${v##*/}; printf '%s\n' "$v"; return 0; }
   # dynamic Python versions: [tool.hatch.version] path, or [tool.setuptools.dynamic] version = {attr = "pkg.__version__"}
   if [ "$1" = version ] && [ -f pyproject.toml ] && grep -q 'dynamic *= *\[[^]]*"version"' pyproject.toml; then
@@ -23,6 +23,11 @@ manifest_meta() {
     [ -n "$vf" ] || { at=$(sed -n 's/^version *= *{ *attr *= *"\([^"]*\)".*/\1/p' pyproject.toml | head -1); [ -n "$at" ] && vf=$(for d in src/ ""; do f="$d$(printf '%s' "${at%.*}" | tr . /)/__init__.py"; [ -f "$f" ] && echo "$f" && break; f="$d$(printf '%s' "${at%.*}" | tr . /).py"; [ -f "$f" ] && echo "$f" && break; done); }
     [ -n "$vf" ] && [ -f "$vf" ] && v=$(sed -n 's/^__version__ *= *["'"'"']\([^"'"'"']*\)["'"'"'].*/\1/p' "$vf" | head -1) && [ -n "$v" ] && { printf '%s\n' "$v"; return 0; }
   fi
+  # Tauri apps: "version" in tauri.conf.json (src-tauri/ by default, anywhere two folders deep)
+  if [ "$1" = version ] && tc=$(tauri_conf) && [ -n "$tc" ]; then
+    v=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$tc" | head -1)
+    case "$v" in *package.json) v=$(cd "$(dirname "$tc")" && sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$v" 2>/dev/null | head -1) ;; esac
+    case "$v" in [0-9]*) printf '%s\n' "$v"; return 0 ;; esac; fi
   # Xcode apps: MARKETING_VERSION in the project
   if [ "$1" = version ]; then for p in ./*.xcodeproj/project.pbxproj; do [ -f "$p" ] || continue
     v=$(sed -n 's/.*MARKETING_VERSION = \([0-9][0-9A-Za-z.]*\);.*/\1/p' "$p" | head -1); [ -n "$v" ] && { printf '%s\n' "$v"; return 0; }; done; fi
@@ -43,13 +48,32 @@ write_version() {
     awk -v v="$1" '/^\[/ { in_s = ($0 == "[project]") } in_s && !d && /^version[ ]*=/ { print "version = \"" v "\""; d = 1; next } { print }' pyproject.toml > pyproject.toml.new && mv pyproject.toml.new pyproject.toml; done_any=0
   fi
   if [ -f package.json ]; then
-    sed "1,/^  \"version\"/s/^  \"version\"[ ]*:[ ]*\"[^\"]*\"/  \"version\": \"$1\"/" package.json > package.json.new && mv package.json.new package.json; done_any=0
+    sed -E "1,/^[[:space:]]*\"version\"/s/^([[:space:]]*)\"version\"[[:space:]]*:[[:space:]]*\"[^\"]*\"/\1\"version\": \"$1\"/" package.json > package.json.new && mv package.json.new package.json; done_any=0
   fi
   [ $done_any = 0 ] || { echo "✗ VERSION_CMD='auto' needs Cargo.toml, pyproject.toml or package.json (or set VERSION_CMD)" >&2; return 1; }
 }
 
 # Set version $V in the project: VERSION_CMD from release.conf, or 'auto' (shipcrate writes the manifest).
 set_project_version() { if [ "${VERSION_CMD:-auto}" = auto ]; then write_version "$V"; else sh -c "$VERSION_CMD"; fi; }
+
+# The command users type: Cargo [[bin]] name (also in workspace member crates), package.json "bin",
+# pyproject [project.scripts]. Empty when the project doesn't say (then the package name is used).
+manifest_binary() {
+  for f in Cargo.toml crates/*/Cargo.toml */Cargo.toml; do [ -f "$f" ] || continue
+    b=$(awk '/^\[\[bin\]\]/{b=1;next} /^\[/{b=0} b && /^name *=/{gsub(/^name *= *"|".*$/,""); print; exit}' "$f"); [ -n "$b" ] && { echo "$b"; return 0; }; done
+  if [ -f package.json ]; then
+    keys=$(awk '/^[[:space:]]*"bin"[[:space:]]*:/{ if ($0 ~ /\{/) {o=1; next} else { print "STRING"; exit } } o && /\}/{exit} o && /"/{sub(/^[[:space:]]*"/,""); sub(/".*/,""); print}' package.json)
+    pn=$(manifest_meta name 2>/dev/null)
+    if [ "$keys" = STRING ]; then b=$pn
+    else b=$(printf '%s\n' "$keys" | grep -xF "$pn" || printf '%s\n' "$keys" | grep -xF "${pn%-cli}" || printf '%s\n' "$keys" | head -1); fi
+    [ -n "$b" ] && { echo "$b"; return 0; }
+  fi
+  [ -f pyproject.toml ] && b=$(awk '/^\[project\.scripts\]/{s=1;next} /^\[/{s=0} s && /=/{sub(/[[:space:]]*=.*/,""); gsub(/"/,""); print; exit}' pyproject.toml) && [ -n "$b" ] && { echo "$b"; return 0; }
+  return 1
+}
+
+# A Tauri app's config file (src-tauri/tauri.conf.json by default; authme keeps it in core/)
+tauri_conf() { find "${1:-.}" -maxdepth 3 -name 'tauri.conf.json' -not -path '*/node_modules/*' 2>/dev/null | head -1; }
 
 # The version the project itself declares (Cargo.toml, pyproject.toml or package.json), or nothing.
 # Used when there's no release tag yet, so the first release never goes backwards (0.0.1 after 0.7.0).

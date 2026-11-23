@@ -390,7 +390,8 @@ ask TAP "Homebrew tap repository (owner/homebrew-name, or none)" "$OWNER/homebre
 ask DESC "One-line description" "${META_DESC:-$NAME}"
 if [ "$TYPE" = app ]; then ask BUNDLE "Bundle identifier" "com.$(printf '%s' "$OWNER" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-').$TOKEN"; fi
 
-BINARY=$TOKEN
+BINARY=$(cd "$TARGET" && . "$T/common/scripts/lib.sh" && manifest_binary 2>/dev/null || true)   # the command users type (ast-grep, not ast-grep-cli)
+case "$BINARY" in ""|*[!A-Za-z0-9._-]*) BINARY=$TOKEN ;; esac
 MODULE=$(printf '%s' "$TOKEN" | tr '.-' '__')
 CLASS=$(printf '%s' "$TOKEN" | awk -F'[-_.]' '{for(i=1;i<=NF;i++) printf "%s%s", toupper(substr($i,1,1)), substr($i,2)}')
 case "$CLASS" in [0-9]*) CLASS="A$CLASS" ;; esac
@@ -473,11 +474,14 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
     # creates GitHub releases or publishes packages
     MAKES_GH='gh release (create|upload)|softprops/action-gh-release|ncipollo/release-action|goreleaser/goreleaser-action|taiki-e/upload-rust-binary-action|upload-release-asset'
     MAKES_PKG='(npm|pnpm|yarn) publish|cargo publish|pypa/gh-action-pypi-publish|twine upload'
-    for pass in trigger gh pkg; do
+    trig() { awk '/^on:/{f=1;next} f && /^[^ #]/{exit} f' "$1" | grep -qE '^[[:space:]]+(release|tags):'; }
+    for pass in both gh trigger pkg; do
       for w in "$TARGET"/.github/workflows/*.yml "$TARGET"/.github/workflows/*.yaml; do
         [ -f "$w" ] || continue; grep -q '(from shipcrate)' "$w" && continue
-        if { [ $pass = trigger ] && awk '/^on:/{f=1;next} f && /^[^ #]/{exit} f' "$w" | grep -qE '^[[:space:]]+(release|tags):'; } \
-           || { [ $pass = gh ] && grep -qE "$MAKES_GH" "$w"; } || { [ $pass = pkg ] && grep -qE "$MAKES_PKG" "$w"; }; then RELEASE_BY="workflow:$(basename "$w")"; BUILD_WHERE=ci; break 2; fi
+        case $pass in
+          both) trig "$w" && grep -qE "$MAKES_GH" "$w" ;; gh) grep -qE "$MAKES_GH" "$w" ;;
+          trigger) trig "$w" ;; pkg) grep -qE "$MAKES_PKG" "$w" ;;
+        esac && { RELEASE_BY="workflow:$(basename "$w")"; BUILD_WHERE=ci; break 2; }
       done
     done
   fi
@@ -546,7 +550,8 @@ LIST=$(cd "$T/common" && find . -type f | sed 's#^\./##' | sort | awk '{print "c
 # The daily Stats workflow only when download snapshots are on: a scheduled job that does nothing still uses Actions minutes.
 [ "${SHIPCRATE_STATS:-off}" = on ] || LIST=$(printf '%s\n' "$LIST" | grep -v ' \.github/workflows/stats\.yml$')
 # A Mac app that already updates with Sparkle keeps Sparkle: never a second updater in the same app.
-SPARKLE=0
+SPARKLE=0; TAURI=0
+[ -n "$(cd "$TARGET" && . "$T/common/scripts/lib.sh" && tauri_conf)" ] && TAURI=1   # a Tauri app keeps Tauri's own signed updater
 if [ "$TYPE" = app ] && { grep -rqs SUFeedURL --include=Info.plist "$TARGET" || grep -qs 'Sparkle' "$TARGET"/*.xcodeproj/project.pbxproj "$TARGET/Package.resolved"; }; then SPARKLE=1; fi
 if [ "$TYPE" = app ] && [ $SPARKLE = 1 ]; then LIST="$LIST
 app/packaging/homebrew/cask.rb packaging/homebrew/$TOKEN.rb"
@@ -575,6 +580,7 @@ fi
 
 case " $TARGETS " in *" windows-"*) LIST="$LIST
 cli/install.ps1 install.ps1" ;; esac
+[ $TAURI = 1 ] && LIST=$(printf '%s\n' "$LIST" | grep -vE ' (updater/|tests/shipcrate/(update|_update|test_update|Updater))')
 # no tap (or the tap belongs to dist / GoReleaser): no Homebrew formula to keep in step
 [ "$TAP" = none ] && LIST=$(printf '%s\n' "$LIST" | grep -v ' packaging/homebrew/')
 if [ "$RELEASE_BY" != shipcrate ]; then
@@ -591,6 +597,7 @@ fi
 say "shipcrate $KIT_VERSION → $TARGET"
 say "  $NAME ($TYPE, $KLANG) · github.com/$REPO · tap: $TAP · targets: $TARGETS"
 [ -n "$ADOPT_NOTE" ] && say "  adopting: $ADOPT_NOTE"
+[ "${TAURI:-0}" = 1 ] && say "  Tauri: your app keeps Tauri's signed updater; shipcrate adds no second one. It adds checksums, provenance, latest.json for your servers and webhook, audit and plan."
 [ "${SPARKLE:-0}" = 1 ] && say "  Sparkle: your app keeps updating through Sparkle; shipcrate adds no second updater. Map: rollout → sparkle:phasedRolloutInterval, required update → sparkle:minimumAutoupdateVersion / criticalUpdate in your appcast (see docs/INTEGRATING.md)"
 [ $DRY = 1 ] && say "  dry run: nothing will be written"
 WROTE=0; SKIPPED=0; WLIST=$(mktemp)
@@ -645,7 +652,7 @@ case "$KLANG" in
 esac
 OWNCHECK=$(grep -rlsE 'releases/latest|latest\.json|self_update|selfupdate|axoupdater' --include='*.rs' --include='*.go' --include='*.py' --include='*.js' --include='*.ts' "$TARGET" 2>/dev/null \
   | grep -vE '/(updater|tests/shipcrate|node_modules|target|dist|scripts)/' | head -1 | sed "s#^$TARGET/##")
-if [ "${SPARKLE:-0}" = 1 ]; then say "  2. Nothing to wire: Sparkle already updates your app (shipcrate adds no second updater)."
+if [ "${SPARKLE:-0}" = 1 ] || [ "${TAURI:-0}" = 1 ]; then say "  2. Nothing to wire: $([ "${TAURI:-0}" = 1 ] && echo Tauri || echo Sparkle) already updates your app (shipcrate adds no second updater)."
 elif [ -n "$OWNCHECK" ]; then say "  2. You already check for updates ($OWNCHECK): keep it, or switch to updater/ for rollout, yank and required updates (don't run both)."
 else say "  2. Wire in the update check (one line), e.g. $W1"; fi
 say "  3. Signed updates (recommended): shipcrate keygen"
