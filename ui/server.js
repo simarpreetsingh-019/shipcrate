@@ -54,11 +54,17 @@ async function overview() {
   const since = lastTag ? (await run("git", ["rev-list", "--count", `${lastTag}..HEAD`])).out.trim() : "";
   const gh = await run("gh", ["auth", "status"], 15000);
   const strip = m => { if (m) delete m.notes; return m; };
+  // immutable releases: the release's latest.json points ("live") to the editable copy on the shipcrate-channel branch
+  const follow = async (m, name) => {
+    if (!m || typeof m.live !== "string" || !m.live.startsWith(`https://raw.githubusercontent.com/${REPO}/shipcrate-channel/`)) return m;
+    const l = await run("gh", ["api", "-H", "Accept: application/vnd.github.raw", `repos/${REPO}/contents/${name}?ref=shipcrate-channel`], 30000);
+    const j = json(l.out); if (j) j.liveBranch = true; return j || m;
+  };
   return {
     product: c.PRODUCT, repo: REPO, type: c.TYPE, lang: c.KIT_LANG || c.LANG, targets: c.TARGETS, shipcrate: c.SHIPCRATE_VERSION || "",
     signed: /^[A-Za-z0-9+/=]{40,}$/.test(c.PUBLIC_KEY || ""), snapshots: c.STATS_SNAPSHOTS === "on", safeDays: Number(c.SAFE_ROLLOUT_DAYS || 7),
     git: { branch: branch.out.trim(), head: head.out.trim(), dirty: dirty.out.trim().split("\n").filter(Boolean).length, lastTag, since: Number(since || 0) },
-    gh: gh.ok, latest: strip(json(latest.out)), beta: strip(json(beta.out)), releases: json(rels.out) || [],
+    gh: gh.ok, latest: strip(await follow(json(latest.out), "latest.json")), beta: strip(await follow(json(beta.out), "beta.json")), releases: json(rels.out) || [],
   };
 }
 

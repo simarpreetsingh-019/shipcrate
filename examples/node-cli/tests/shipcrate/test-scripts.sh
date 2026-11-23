@@ -6,6 +6,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 . "$ROOT/release.conf"; . "$ROOT/scripts/lib.sh"
 W=$(mktemp -d); trap 'rm -rf "${W:?}"' EXIT
 fail() { echo "✗ $*"; exit 1; }
+export IMMUTABLE_RELEASES="${IMMUTABLE_RELEASES_TEST:-off}"   # offline: don't ask GitHub about immutable releases
 
 # A scratch copy of the project, so nothing real is touched.
 mkdir -p "$W/p" && cp -R "$ROOT/scripts" "$ROOT/release.conf" "$W/p/"
@@ -79,6 +80,11 @@ sh scripts/rollout.sh 100 --file dist/r.json >/dev/null
 valid dist/r.json 'assert "rollout" not in d and "rollout_days" not in d' || fail "rollout 100 should end a timed rollout"
 sh scripts/yank.sh 9.9.8 --file dist/r.json >/dev/null && sh scripts/yank.sh 9.9.7 --file dist/r.json >/dev/null && sh scripts/yank.sh 9.9.8 --file dist/r.json >/dev/null
 valid dist/r.json 'assert d["yanked"]==["9.9.8","9.9.7"], d["yanked"]' || fail "yank.sh list wrong"
+if grep -q '^live_mode()' scripts/lib.sh; then   # immutable releases: the release's latest.json points to the branch copy
+  IMMUTABLE_RELEASES=on sh scripts/manifest.sh 9.9.9 >/dev/null 2>&1
+  valid dist/latest.json 'assert d["live"].startswith("https://raw.githubusercontent.com/") and d["live"].endswith("/shipcrate-channel/latest.json")' || fail "manifest.sh: no live pointer with immutable releases"
+  IMMUTABLE_RELEASES=off sh scripts/manifest.sh 9.9.9 >/dev/null && valid dist/latest.json 'assert "live" not in d' || fail "manifest.sh: live pointer without immutable releases"
+fi
 if [ -f scripts/min-version.sh ]; then   # required update (older projects may not have it yet)
   sh scripts/min-version.sh 9.9.0 --file dist/r.json >/dev/null && valid dist/r.json 'assert d["min_version"]=="9.9.0"' || fail "min-version.sh didn't set it"
   sh scripts/min-version.sh --clear --file dist/r.json >/dev/null && valid dist/r.json 'assert "min_version" not in d' || fail "min-version.sh --clear didn't remove it"

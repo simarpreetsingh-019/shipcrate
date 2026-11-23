@@ -516,15 +516,33 @@ pub fn signature_ok(body: &[u8], sig_b64: &str, public_b64: &str) -> bool {
 }
 
 /// Fetch the manifest and, when signed updates are on, its signature; refuse anything unsigned or tampered.
-fn fetch_manifest_body(p: &Policy) -> Result<String, String> {
-    let body = curl(p, &[&p.manifest]).ok_or("couldn't read the release manifest")?;
+fn signed_get(p: &Policy, url: &str) -> Result<String, String> {
+    let body = curl(p, &[url]).ok_or("couldn't read the release manifest")?;
     if !PUBLIC_KEY.is_empty() {
-        let sig = curl(p, &[&format!("{}.sig", p.manifest)]).ok_or("the release manifest isn't signed: refused")?;
+        let sig = curl(p, &[&format!("{url}.sig")]).ok_or("the release manifest isn't signed: refused")?;
         if !signature_ok(&body, &String::from_utf8_lossy(&sig), PUBLIC_KEY) {
             return Err("the release manifest's signature is invalid: refused".into());
         }
     }
     String::from_utf8(body).map_err(|_| "bad manifest".to_string())
+}
+
+/// Immutable releases: a release's latest.json may point ("live") to the editable copy on this repo's
+/// shipcrate-channel branch. Only that exact place is followed (the default GitHub policy), and only once.
+pub fn live_url(body: &str, p: &Policy) -> Option<String> {
+    let live = Json::parse(body)?.get("live")?.str()?.to_string();
+    let prefix = format!("https://raw.githubusercontent.com/{REPO}/shipcrate-channel/");
+    let default = p.url_prefix == format!("https://github.com/{REPO}/releases/download/") && !p.allow_http_local;
+    let ok = (default && live.starts_with(&prefix)) || (p.allow_file && live.starts_with("file://"));
+    (ok && !live.contains("..")).then_some(live)
+}
+
+fn fetch_manifest_body(p: &Policy) -> Result<String, String> {
+    let body = signed_get(p, &p.manifest)?;
+    match live_url(&body, p) {
+        Some(live) => signed_get(p, &live), // one hop only
+        None => Ok(body),
+    }
 }
 
 // ---------- policy ----------
@@ -939,6 +957,23 @@ mod tests {
         assert!(loopback_origin("http://127.0.0.1.evil.com/x").is_none());
         assert!(loopback_origin("http://example.com/latest.json").is_none());
         assert!(loopback_origin("https://127.0.0.1/x").is_none());
+    }
+
+    #[test]
+    fn live_pointer_followed_once() {
+        let dir = env::temp_dir().join(format!("upd-live-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (frozen, live) = (dir.join("latest.json"), dir.join("live.json"));
+        fs::write(&live, format!(r#"{{"version":"2.0.0","min_version":"1.5.0","live":"file://{}"}}"#, frozen.display())).unwrap();
+        fs::write(&frozen, format!(r#"{{"version":"2.0.0","live":"file://{}"}}"#, live.display())).unwrap();
+        let p = test_policy(&frozen);
+        let body = fetch_manifest_body(&p).unwrap();
+        assert!(body.contains("min_version")); // the live copy, not the frozen one; no loop back
+        let gh = Policy { manifest: String::new(), url_prefix: format!("https://github.com/{REPO}/releases/download/"), allow_file: false, allow_http_local: false };
+        assert!(live_url(r#"{"live":"https://evil.example/latest.json"}"#, &gh).is_none());
+        assert!(live_url(&format!(r#"{{"live":"https://raw.githubusercontent.com/{REPO}/shipcrate-channel/latest.json"}}"#), &gh).is_some());
+        assert!(live_url(&format!(r#"{{"live":"https://raw.githubusercontent.com/{REPO}/main/latest.json"}}"#), &gh).is_none());
+        fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

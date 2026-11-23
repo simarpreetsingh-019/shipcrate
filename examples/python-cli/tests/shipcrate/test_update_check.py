@@ -122,6 +122,20 @@ class RolloutAndYank(unittest.TestCase):
         self.assertFalse(u.is_required(req, "2.0.0"))
         self.assertIn("UPDATE REQUIRED", u.notice_line(req, "1.4.9"))
 
+    def test_live_pointer(self):
+        gh = u.Policy()
+        self.assertTrue(u.live_url(json.dumps({"live": gh.live_prefix + "latest.json"}), gh))
+        for bad in ["https://evil.example/x", gh.live_prefix.replace("shipcrate-channel", "main") + "x", gh.live_prefix + "../x"]:
+            self.assertIsNone(u.live_url(json.dumps({"live": bad}), gh))
+        self.assertIsNone(u.live_url(json.dumps({"live": gh.live_prefix + "x"}), u.Policy(manifest="x", url_prefix="https://mirror/")))
+        with tempfile.TemporaryDirectory() as d:
+            frozen, live = Path(d, "latest.json"), Path(d, "live.json")
+            live.write_text(json.dumps({"version": "2.0.0", "min_version": "1.5.0", "live": frozen.as_uri()}))
+            frozen.write_text(json.dumps({"version": "2.0.0", "live": live.as_uri()}))
+            p = u.Policy(manifest=frozen.as_uri(), url_prefix="file://", allow_file=True)
+            p.live_prefix = "file://"
+            self.assertIn(b"min_version", u._manifest_body(p))
+
     def test_timed_rollout(self):
         p = u.Policy(manifest="x", url_prefix="https://github.com/")
         l = u.parse_manifest(json.dumps({"version": "2.0.0", "published": "2026-11-20T00:00:00Z", "rollout_days": 4}), "k", p)

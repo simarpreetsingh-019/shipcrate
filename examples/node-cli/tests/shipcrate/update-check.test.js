@@ -57,6 +57,20 @@ test("rollout, yank, security, beta channel", () => {
   try { assert.match(u.policy().manifest, /\/releases\/download\/channel\/beta\.json$/); } finally { delete process.env["HELLO_NODE_CHANNEL"]; }
 });
 
+test("immutable releases: live pointer, this repo's channel branch only, one hop", async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "live-"));
+  const frozen = path.join(d, "latest.json"), live = path.join(d, "live.json");
+  fs.writeFileSync(live, JSON.stringify({ version: "2.0.0", min_version: "1.5.0", live: pathToFileURL(frozen).href }));
+  fs.writeFileSync(frozen, JSON.stringify({ version: "2.0.0", live: pathToFileURL(live).href }));
+  const p = u.policy({ manifest: pathToFileURL(frozen).href, urlPrefix: "file://", allowFile: true, livePrefix: "file://" });
+  assert.match(String(await u.manifestBody(p)), /min_version/);
+  const gh = u.policy();
+  assert.ok(u.liveUrl(JSON.stringify({ live: gh.livePrefix + "latest.json" }), gh));
+  for (const bad of ["https://evil.example/x", gh.livePrefix.replace("shipcrate-channel", "main") + "latest.json", gh.livePrefix + "../x"])
+    assert.strictEqual(u.liveUrl(JSON.stringify({ live: bad }), gh), null, bad);
+  assert.strictEqual(u.liveUrl(JSON.stringify({ live: gh.livePrefix + "latest.json" }), u.policy({ manifest: "x", urlPrefix: "https://mirror/" })), null, "not with a mirror");
+});
+
 test("signed updates: Ed25519 signatures, tampering refused", () => {
   const pk = "MsAhEo6wDmN12G+ny87AFJjVvz611LJ3tvW4QaLBGyo=", msg = '{"version":"9.9.9","assets":{}}';
   const sig = "lQbyJHY1BoYikkMnQdtFJZijL+YVBpR9Mv0X7vvoOjdip0r88LEPjqV2V8S1MYjn2tvlca+mn5FoEh0zosxCCg==";

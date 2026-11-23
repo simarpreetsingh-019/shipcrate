@@ -89,6 +89,9 @@ class Policy:
                                      else f"https://github.com/{REPO}/releases/latest/download/latest.json")
         self.url_prefix = url_prefix or f"https://github.com/{REPO}/releases/download/"
         self.allow_file = allow_file  # tests only
+        # Immutable releases: a release's latest.json may point ("live") to the editable copy on this repo's
+        # shipcrate-channel branch. Only that exact place is followed, and only once.
+        self.live_prefix = f"https://raw.githubusercontent.com/{REPO}/shipcrate-channel/" if url_prefix is None and not self.local else None
 
     def get(self, url, timeout=15):
         if not (url.startswith("https://") or (self.allow_file and url.startswith("file://"))
@@ -188,14 +191,32 @@ def signature_ok(body, sig_b64, public_b64):
         return False
 
 
-def _manifest_body(policy):
-    """Fetch the manifest and, when signed updates are on, its signature; refuse anything unsigned or tampered."""
-    body = policy.get(policy.manifest)
+def _signed_get(policy, url):
+    """Fetch a manifest and, when signed updates are on, its signature; refuse anything unsigned or tampered."""
+    body = policy.get(url)
     if PUBLIC_KEY:
-        sig = policy.get(policy.manifest + ".sig").decode("ascii", "replace")
+        sig = policy.get(url + ".sig").decode("ascii", "replace")
         if not signature_ok(body, sig, PUBLIC_KEY):
             raise ValueError("the release manifest's signature is invalid")
     return body
+
+
+def live_url(body, policy):
+    """The editable manifest a release points to (immutable releases), if it's this repo's channel branch."""
+    try:
+        live = json.loads(body).get("live")
+    except (ValueError, AttributeError):
+        return None
+    prefix = getattr(policy, "live_prefix", None)
+    if isinstance(live, str) and prefix and live.startswith(prefix) and ".." not in live:
+        return live
+    return None
+
+
+def _manifest_body(policy):
+    body = _signed_get(policy, policy.manifest)
+    live = live_url(body, policy)
+    return _signed_get(policy, live) if live else body   # one hop only
 
 
 def parse_manifest(body, key, policy):

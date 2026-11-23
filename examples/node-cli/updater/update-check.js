@@ -82,6 +82,9 @@ function policy(opts = {}) {
       : `https://github.com/${REPO}/releases/latest/download/latest.json`),
     urlPrefix: opts.urlPrefix || (custom ? "https://" : `https://github.com/${REPO}/releases/download/`),
     allowFile: Boolean(opts.allowFile), // tests only
+    // Immutable releases: a release's latest.json may point ("live") to the editable copy on this repo's
+    // shipcrate-channel branch. Only that exact place is followed, and only once.
+    livePrefix: opts.livePrefix || (opts.urlPrefix || custom ? null : `https://raw.githubusercontent.com/${REPO}/shipcrate-channel/`),
   };
 }
 
@@ -115,11 +118,23 @@ function signatureOk(body, sigB64, publicB64) {
 }
 
 // Fetch the manifest and, when signed updates are on, its signature; refuse anything unsigned or tampered.
-async function manifestBody(p) {
-  const body = await get(p.manifest, p);
-  if (PUBLIC_KEY && !signatureOk(body, (await get(p.manifest + ".sig", p)).toString(), PUBLIC_KEY))
+async function signedGet(url, p) {
+  const body = await get(url, p);
+  if (PUBLIC_KEY && !signatureOk(body, (await get(url + ".sig", p)).toString(), PUBLIC_KEY))
     throw new Error("the release manifest's signature is invalid");
   return body;
+}
+
+// The editable manifest a release points to (immutable releases), if it's this repo's channel branch.
+function liveUrl(body, p) {
+  let live; try { live = JSON.parse(body).live; } catch { return null; }
+  return typeof live === "string" && p.livePrefix && live.startsWith(p.livePrefix) && !live.includes("..") ? live : null;
+}
+
+async function manifestBody(p) {
+  const body = await signedGet(p.manifest, p);
+  const live = liveUrl(body, p);
+  return live ? signedGet(live, p) : body;   // one hop only
 }
 
 function parseManifest(body, key, p) {
@@ -275,4 +290,4 @@ async function upgradeAt(exe, current, rollback, p) {
   }
 }
 
-module.exports = { isRequired, signatureOk, effectiveRollout, loopbackOrigin, isYanked, offeredTo, rolloutBucket, clean, announcement, announcementLine, checksAllowed, isNewer, platformKey, policy, parseManifest, fetchLatest, check, noticeLine, notify, upgrade, upgradeAt };
+module.exports = { liveUrl, manifestBody, isRequired, signatureOk, effectiveRollout, loopbackOrigin, isYanked, offeredTo, rolloutBucket, clean, announcement, announcementLine, checksAllowed, isNewer, platformKey, policy, parseManifest, fetchLatest, check, noticeLine, notify, upgrade, upgradeAt };

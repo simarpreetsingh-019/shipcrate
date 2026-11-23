@@ -103,8 +103,54 @@ manifest_set() {
     }' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
 }
 
-# Download a release's latest.json into DIR (prints the path).
-fetch_manifest() { gh release download "$1" --repo "$REPO" --pattern latest.json --dir "$2" --clobber >/dev/null && echo "$2/latest.json"; }
+# Download a release's latest.json into DIR (prints the path). With live manifests (immutable releases) the editable
+# copy on the shipcrate-channel branch is used: it's what apps and CLIs actually read.
+fetch_manifest() {
+  if [ "$(live_mode)" = branch ] && live_get latest.json "$2/latest.json"; then echo "$2/latest.json"; return 0; fi
+  gh release download "$1" --repo "$REPO" --pattern latest.json --dir "$2" --clobber >/dev/null && echo "$2/latest.json"
+}
+
+# ---- Live manifests (GitHub immutable releases)
+# With immutable releases, files in a published release can't change, so rollout, announcements, yank, required
+# updates and the beta channel live on the `shipcrate-channel` branch instead. Every release's own latest.json then
+# carries "live": <raw URL of that branch's file>, and the updaters follow it (one hop, this repo only, signature checked).
+#   IMMUTABLE_RELEASES in release.conf: auto (ask GitHub) | on | off
+LIVE_BRANCH=shipcrate-channel
+live_url() { echo "https://raw.githubusercontent.com/$REPO/$LIVE_BRANCH/$1"; }
+live_mode() {
+  [ -n "${_LIVE_MODE:-}" ] && { echo "$_LIVE_MODE"; return; }
+  case "${IMMUTABLE_RELEASES:-auto}" in
+    on) _LIVE_MODE=branch ;; off) _LIVE_MODE=release ;;
+    *) if [ "$(gh api "repos/$REPO/immutable-releases" -q .enabled 2>/dev/null)" = true ]; then _LIVE_MODE=branch; else _LIVE_MODE=release; fi ;;
+  esac
+  echo "$_LIVE_MODE"
+}
+# live_get NAME OUT: the branch copy of NAME (latest.json or beta.json) into OUT.
+live_get() { gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/$1?ref=$LIVE_BRANCH" > "$2" 2>/dev/null && [ -s "$2" ]; }
+# live_put FILE NAME: write FILE (and FILE.sig) to the branch as NAME. Creates the branch (no history, just these files).
+live_put() {
+  if ! gh api "repos/$REPO/git/ref/heads/$LIVE_BRANCH" >/dev/null 2>&1; then
+    t=$(printf '{"tree":[{"path":"README.md","mode":"100644","type":"blob","content":%s}]}' \
+      "$(printf 'Live update manifests for %s, written by shipcrate (immutable releases cannot change). Do not edit by hand.\n' "$PRODUCT" | json_string)" \
+      | gh api -X POST "repos/$REPO/git/trees" --input - -q .sha) &&
+    c=$(gh api -X POST "repos/$REPO/git/commits" -f "message=shipcrate: live manifests" -f "tree=$t" -q .sha) &&
+    gh api -X POST "repos/$REPO/git/refs" -f "ref=refs/heads/$LIVE_BRANCH" -f "sha=$c" >/dev/null || { echo "✗ couldn't create the $LIVE_BRANCH branch" >&2; return 1; }
+  fi
+  for pair in "$1:$2" "$1.sig:$2.sig"; do
+    src=${pair%%:*}; dst=${pair#*:}; [ -f "$src" ] || continue
+    old=$(gh api "repos/$REPO/contents/$dst?ref=$LIVE_BRANCH" -q .sha 2>/dev/null || true)
+    gh api -X PUT "repos/$REPO/contents/$dst" -f "message=shipcrate: $dst" -f "branch=$LIVE_BRANCH" \
+      -f "content=$(base64 < "$src" | tr -d '\n')" ${old:+-f "sha=$old"} >/dev/null || { echo "✗ couldn't write $dst to $LIVE_BRANCH" >&2; return 1; }
+  done
+}
+# publish_live FILE TAG: make FILE the manifest users see: the branch (immutable releases) or TAG's latest.json.
+publish_live() {
+  if [ "$(live_mode)" = branch ]; then live_put "$1" latest.json && echo "✓ live manifest updated ($LIVE_BRANCH branch)"
+  else
+    d=$(mktemp -d); cp "$1" "$d/latest.json"; [ -f "$1.sig" ] && cp "$1.sig" "$d/latest.json.sig"
+    gh release upload "$2" "$d"/latest.json* --repo "$REPO" --clobber; rc=$?; rm -rf "$d"; return $rc
+  fi
+}
 
 # ver_gt A B: true if version A is newer than B (semantic versioning: 1.10.0 > 1.10.0-rc.1 > 1.10.0-beta.2 > 1.10.0-beta.1).
 ver_gt() {

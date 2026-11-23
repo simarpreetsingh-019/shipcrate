@@ -151,6 +151,23 @@ It's saved as `MIN_VERSION` in `release.conf` (commit it) so every later release
 `latest.json` and the beta channel right away. The minimum can't be newer than the live release. For one bad release,
 `yank.sh` is the better tool: it moves its copies back to a good version.
 
+## GitHub immutable releases
+
+With [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)
+turned on, a published release's files can't change, and that includes `latest.json`. shipcrate notices
+(`IMMUTABLE_RELEASES='auto'` in `release.conf` asks GitHub; `on` or `off` to decide yourself) and then:
+
+- writes the editable copies of `latest.json` and `beta.json` to a `shipcrate-channel` branch (just those files,
+  no history from your code), so rollout, announcements, yank, required updates and the beta channel keep working;
+- puts `"live": "https://raw.githubusercontent.com/OWNER/REPO/shipcrate-channel/latest.json"` in each release's own
+  `latest.json`. The updaters follow it once, only to that exact branch of this repo, and check its signature too.
+  A mirror or your own manifest URL is never redirected;
+- keeps the Sigstore bundles and SBOM as a workflow artifact when they can't be attached after publishing (the
+  provenance and SBOM attestations are on GitHub either way).
+
+`shipcrate plan` and `doctor` show which mode a project is in. Copies installed before you turned it on keep reading
+the older release's file until the next release, which carries the pointer.
+
 ## Beta first, then everyone
 
 **Beta channel.** Release a pre-release version: `sh scripts/release.sh 1.4.0-beta.1`. It's published as a GitHub

@@ -22,7 +22,7 @@ Ideas from GoReleaser, dist (cargo-dist), Sparkle, Velopack, the Tauri updater a
 - [ ] **Built-in announcers** (GoReleaser, dist): post releases to X, Bluesky, Mastodon, Discord and Slack without
       running your own webhook server.
 - [ ] **Delta updates for big apps** (Sparkle, Velopack): download only what changed.
-- [ ] **Immutable releases compatibility** (GitHub immutable releases, GoReleaser v2.16): keep editable data
+- [x] **Immutable releases compatibility** (GitHub immutable releases, GoReleaser v2.16): keep editable data
       (rollout, announcements, yanks) in the `channel` release, so release files are never re-uploaded.
 - [ ] **Brand theming** for the update UI: Swift `UpdaterTheme` (colors, radius, icons, wording) and a CLI message
       template with an optional color that respects `NO_COLOR`.

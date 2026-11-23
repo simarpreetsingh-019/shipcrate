@@ -67,6 +67,7 @@ doctor() {
   if [ -f scripts/lib.sh ] && grep -q '^manifest_meta()' scripts/lib.sh; then   # release.conf vs the project's own manifest
     . scripts/lib.sh; MV=$(manifest_meta version || true); LT=$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
     [ -n "$MV" ] && [ -n "$LT" ] && ver_gt "${LT#v}" "$MV" && no "$(ls Cargo.toml pyproject.toml package.json 2>/dev/null | head -1) says $MV, but $LT is released" "the next release writes its version there (VERSION_CMD); or set it to ${LT#v} now"
+    [ "$(live_mode)" = branch ] && ok "immutable releases: rollout, announcements, yank and beta use the $LIVE_BRANCH branch"
     if [ "${VERSION_CMD:-auto}" = auto ]; then
       [ -n "$MV" ] && ok "VERSION_CMD=auto: releases write the version into $(ls Cargo.toml pyproject.toml package.json 2>/dev/null | tr '\n' ' ')(now $MV)" \
         || no "VERSION_CMD=auto, but there's no version in Cargo.toml, pyproject.toml or package.json" "add one, or set VERSION_CMD in release.conf"
@@ -217,6 +218,9 @@ status() {
   say "tap: $TAP_REPO · signed updates: $(grep -q "^PUBLIC_KEY='[A-Za-z0-9+/=]\{40,\}'" release.conf && echo on || echo off)"
   say "last tag: $(git tag -l 'v[0-9]*' --sort=-v:refname | head -1)"
   J=$(gh release download --repo "$REPO" --pattern latest.json --output - 2>/dev/null) || { say "live: no published release (or gh isn't signed in)"; return 0; }
+  if printf '%s' "$J" | grep -q '"live": "https://raw.githubusercontent.com/'"$REPO"'/shipcrate-channel/'; then   # immutable releases
+    J=$(gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/latest.json?ref=shipcrate-channel" 2>/dev/null || printf '%s' "$J"); say "manifest: live copy on the shipcrate-channel branch (immutable releases)"
+  fi
   printf '%s\n' "$J" | awk '
     /"version":/ { gsub(/[",]/, ""); print "live: " $2 }
     /"rollout":/ { gsub(/[",]/, ""); print "rollout: " $2 "%" }

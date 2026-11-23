@@ -42,7 +42,7 @@ if [ $CLEAR = 1 ]; then echo "Remove the minimum version: every copy goes back t
 else echo "Every $PRODUCT copy older than $NEW will be told an update to $LIVE is required (ignores the rollout)."; fi
 if [ $YES = 0 ]; then printf 'Publish to latest.json on %s %s? [y/N] ' "$REPO" "$TAG"; read -r ok; case "$ok" in y|Y|yes) ;; *) die "cancelled";; esac; fi
 sh scripts/sign.sh "$M" >/dev/null
-gh release upload "$TAG" "$M"* --repo "$REPO" --clobber
+publish_live "$M" "$TAG"
 sh scripts/channel.sh "$M" >/dev/null 2>&1 || true
 # keep it for every later release
 if grep -q '^MIN_VERSION=' release.conf; then sed "s/^MIN_VERSION=.*/MIN_VERSION='$NEW'/" release.conf > release.conf.tmp && mv release.conf.tmp release.conf

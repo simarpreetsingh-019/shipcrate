@@ -26,7 +26,7 @@ TMP=$(mktemp -d); trap 'rm -rf "${TMP:?}"' EXIT
 if [ -n "$FILE" ]; then cp "$FILE" "$TMP/latest.json"
 else
   TAG=$(gh release view --repo "$REPO" --json tagName -q .tagName) || die "no published release found"
-  gh release download "$TAG" --repo "$REPO" --pattern latest.json --dir "$TMP" || die "release $TAG has no latest.json"
+  M=$(fetch_manifest "$TAG" "$TMP/dl") || die "release $TAG has no latest.json"; cp "$M" "$TMP/latest.json"
 fi
 
 ID=$(date -u +%Y%m%dT%H%M%SZ)
@@ -41,6 +41,6 @@ echo "  ${MSG:-(clearing the current announcement)}"
 if [ $YES = 0 ]; then printf 'Publish it to latest.json on %s %s? [y/N] ' "$REPO" "$TAG"; read -r ok; case "$ok" in y|Y|yes) ;; *) die "cancelled";; esac; fi
 cp "$TMP/new.json" "$TMP/latest.json"
 sh scripts/sign.sh "$TMP/latest.json" >/dev/null
-gh release upload "$TAG" "$TMP"/latest.json* --repo "$REPO" --clobber
+publish_live "$TMP/latest.json" "$TAG"
 echo "✓ published: clients show it once, at their next daily check"
 mkdir -p dist && cp "$TMP/latest.json" dist/latest.json && SHIPCRATE_EVENT=announcement sh scripts/notify.sh || true

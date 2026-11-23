@@ -134,6 +134,7 @@ if [ $PLAN = 1 ]; then
   row Security "$([ -n "$FLAGS" ] && echo 'yes: every copy is told, whatever the rollout' || echo no)"
   row Required "$([ -n "$MIN_VERSION" ] && echo "copies before $MIN_VERSION must update$([ $SET_MIN = 1 ] && echo ' (new: saved to release.conf)')" || echo none)"
   row Beta "channel/beta.json updated (beta users get every release)"
+  row "Live data" "$([ "$(live_mode)" = branch ] && echo "immutable releases: rollout, announcements, yank and beta live on the $LIVE_BRANCH branch" || echo "latest.json in the release (rollout, announce and yank re-upload it)")"
   if [ "$TAP_REPO" = none ]; then TP="none (TAP_REPO=none)"
   elif [ $PRE = 1 ]; then TP="$TAP_REPO unchanged (pre-release)"
   elif [ -z "$ROLLOUT_DAYS" ] && [ "$ROLLOUT" -lt 100 ]; then TP="$TAP_REPO bumped when the rollout reaches 100%"
@@ -194,6 +195,7 @@ if [ "$BUILD_WHERE" = local ]; then
   set --; for f in dist/*; do case "$f" in dist/notes.md) ;; *) set -- "$@" "$f" ;; esac; done
   if [ $PRE = 1 ]; then set -- "$@" --prerelease; fi
   gh release create "v$V" "$@" --repo "$REPO" --title "$PRODUCT $V" --notes-file dist/notes.md
+  [ $PRE = 0 ] && [ "$(live_mode)" = branch ] && { live_put dist/latest.json latest.json && say "✓ live manifest on the $LIVE_BRANCH branch (immutable releases)"; }
   sh scripts/channel.sh dist/latest.json || true
   sh scripts/notify.sh || true
 else

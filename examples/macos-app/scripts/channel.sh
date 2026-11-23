@@ -5,7 +5,7 @@
 #   sh scripts/channel.sh dist/latest.json
 set -eu
 cd "$(dirname "$0")/.."
-. ./release.conf
+. ./release.conf; . scripts/lib.sh
 M="${1:?usage: channel.sh <latest.json>}"
 W=$(mktemp -d); trap 'rm -rf "${W:?}"' EXIT
 cp "$M" "$W/beta.json"
@@ -14,4 +14,17 @@ if ! gh release view channel --repo "$REPO" >/dev/null 2>&1; then
   gh release create channel --repo "$REPO" --prerelease --title "Update channels" \
     --notes "Pointers for the beta update channel (beta.json). Not a release: download from the real releases." >/dev/null
 fi
-gh release upload channel "$W"/beta.json* --repo "$REPO" --clobber && echo "✓ beta channel updated"
+if [ "$(live_mode)" = branch ]; then
+  # immutable releases: beta.json in the channel release is a fixed pointer to the editable copy on the branch
+  live_put "$W/beta.json" beta.json || exit 1
+  if ! gh release download channel --repo "$REPO" --pattern beta.json --output - 2>/dev/null | grep -q '"live"'; then
+    mkdir -p "$W/stub"
+    printf '{\n  "schema": 1,\n  "name": %s,\n  "live": "%s"\n}\n' "$(printf '%s' "$PRODUCT" | json_string)" "$(live_url beta.json)" > "$W/stub/beta.json"
+    sh scripts/sign.sh "$W/stub/beta.json" >/dev/null 2>&1 || true
+    gh release upload channel "$W"/stub/beta.json* --repo "$REPO" --clobber >/dev/null 2>&1 \
+      || echo "• couldn't point channel/beta.json at the branch (the channel release is immutable too?): beta testers keep the old beta.json"
+  fi
+  echo "✓ beta channel updated ($LIVE_BRANCH branch)"
+else
+  gh release upload channel "$W"/beta.json* --repo "$REPO" --clobber && echo "✓ beta channel updated"
+fi

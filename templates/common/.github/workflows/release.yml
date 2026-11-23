@@ -79,6 +79,7 @@ jobs:
       - name: Notes and manifest (signed if signed updates are on)
         env:
           TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
           SHIPCRATE_SIGNING_KEY: ${{ secrets.SHIPCRATE_SIGNING_KEY }}
         run: |
           sh scripts/release-notes.sh "${TAG#v}" > dist/notes.md
@@ -114,6 +115,9 @@ jobs:
           . ./release.conf
           prerelease=""; case "$TAG" in *-*) prerelease="--prerelease" ;; esac
           find dist -maxdepth 1 -type f ! -name notes.md -print0 | xargs -0 gh release create "$TAG" --title "$PRODUCT ${TAG#v}" --notes-file dist/notes.md $prerelease
+          # immutable releases: the editable copy of latest.json lives on the shipcrate-channel branch
+          . scripts/lib.sh
+          if [ -z "$prerelease" ] && [ "$(live_mode)" = branch ]; then live_put dist/latest.json latest.json; fi
       - name: Update the beta channel (beta.json)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -164,4 +168,12 @@ jobs:
         run: |
           cd dist
           for f in *.tar.gz *.zip latest.json; do [ -f "$f" ] && cosign sign-blob --yes --bundle "$f.sigstore.json" "$f" >/dev/null; done
-          gh release upload "$TAG" *.sigstore.json ../sbom/*.spdx.json --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" *.sigstore.json ../sbom/*.spdx.json --repo "$GITHUB_REPOSITORY" --clobber \
+            || echo "::notice::The release is immutable, so the Sigstore bundles and SBOM are kept as this run's artifact (the attestations are on GitHub either way)."
+      - name: Keep the signatures and SBOM (immutable releases can't take them)
+        uses: actions/upload-artifact@v4
+        with:
+          name: signatures-and-sbom
+          path: |
+            dist/*.sigstore.json
+            sbom/*.spdx.json

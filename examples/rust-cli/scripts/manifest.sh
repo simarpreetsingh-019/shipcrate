@@ -6,8 +6,9 @@
 # "min_version" comes from MIN_VERSION in release.conf (min-version.sh): older copies must update.
 set -eu
 cd "$(dirname "$0")/.."
-_MV="${MIN_VERSION:-}"   # from the environment (release.sh --min-version, tests) wins over release.conf
+_MV="${MIN_VERSION:-}"; _IR="${IMMUTABLE_RELEASES:-}"   # the environment (release.sh, tests) wins over release.conf
 . ./release.conf; . scripts/lib.sh
+IMMUTABLE_RELEASES="${_IR:-${IMMUTABLE_RELEASES:-auto}}"
 MIN_VERSION="${_MV:-${MIN_VERSION:-}}"
 V="${1:?usage: manifest.sh <version> [--security]}"; SEC=false; [ "${2:-}" = --security ] && SEC=true
 grep -qi '\[security\]' dist/notes.md 2>/dev/null && SEC=true
@@ -25,6 +26,8 @@ BASE="https://github.com/$REPO/releases/download/v$V"
     ! ver_gt "$MV" "$V" || { echo "MIN_VERSION $MV is newer than this release $V" >&2; exit 2; }
     printf '  "min_version": "%s",\n' "$MV"
   fi
+  # immutable releases: this file can't change later, so point apps at the editable copy (shipcrate-channel branch)
+  [ "$(live_mode)" = branch ] && printf '  "live": "%s",\n' "$(live_url latest.json)"
   printf '  "page": "https://github.com/%s/releases/tag/v%s",\n' "$REPO" "$V"
   printf '  "notes": %s,\n  "assets": {' "$( (cat dist/notes.md 2>/dev/null || true) | json_string)"
   sep=""

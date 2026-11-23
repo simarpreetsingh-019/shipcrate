@@ -180,14 +180,31 @@ final class Updater: ObservableObject {
                 cb((r as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false ? d : nil, e)
             }.resume()
         }
-        get(manifestURL) { body, error in
-            guard let body, !publicKey.isEmpty else { return done(body, error) }
-            get(manifestURL.appendingPathExtension("sig")) { sig, e in
-                let ok = sig.flatMap { String(data: $0, encoding: .utf8) }.map { signatureOK(body, sig: $0, key: publicKey) } ?? false
-                if !ok { NSLog("HelloShip: update manifest signature invalid or missing: ignored") }
-                done(ok ? body : nil, e)
+        func signedGet(_ url: URL, _ cb: @escaping (Data?, Error?) -> Void) {
+            get(url) { body, error in
+                guard let body, !publicKey.isEmpty else { return cb(body, error) }
+                get(url.appendingPathExtension("sig")) { sig, e in
+                    let ok = sig.flatMap { String(data: $0, encoding: .utf8) }.map { signatureOK(body, sig: $0, key: publicKey) } ?? false
+                    if !ok { NSLog("HelloShip: update manifest signature invalid or missing: ignored") }
+                    cb(ok ? body : nil, e)
+                }
             }
         }
+        signedGet(manifestURL) { body, error in
+            // immutable releases: follow "live" to the editable copy on this repo's channel branch (one hop only)
+            guard let body, let live = liveURL(body) else { return done(body, error) }
+            signedGet(live, done)
+        }
+    }
+
+    /// The editable manifest a release points to (immutable releases): only this repo's shipcrate-channel branch,
+    /// and only with the default GitHub manifest (not a mirror or your own server).
+    static func liveURL(_ body: Data) -> URL? {
+        guard manifestOverride == nil, envManifest == nil,
+              let j = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let s = j["live"] as? String, !s.contains(".."),
+              s.hasPrefix("https://raw.githubusercontent.com/\(repo)/shipcrate-channel/") else { return nil }
+        return URL(string: s)
     }
 
     /// Reads latest.json (the release manifest shipcrate publishes with every release) and picks the macOS build.
