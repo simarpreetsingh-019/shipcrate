@@ -211,6 +211,16 @@ sh bin/shipcrate init "$FT" --yes --type cli --lang rust --repo o/ft >/dev/null
 ( cd "$FT" && git add -A && git -c user.email=t@x -c user.name=t commit -qm "Set up shipcrate" --no-verify )
 ( cd "$FT" && sh scripts/changelog.sh --version >/dev/null 2>&1 ) && bad "the shipcrate setup commit became a release" || ok "changelog: setting up shipcrate isn't news for users"
 ( cd "$FT" && printf '## [0.6.2]\n- x\n' >> CHANGELOG.md && sh scripts/release-notes.sh 0.6.2 | grep -q 'ft upgrade' ) && bad "notes promise 'ft upgrade' before it's wired" || ok "release notes don't promise an upgrade command before it's wired"
+# A Mac app that already uses Sparkle (Renset/macai): no second updater; version from MARKETING_VERSION
+SP="$WORK/sparkle"; mkdir -p "$SP/App/App" "$SP/App.xcodeproj"; printf '<dict>\n\t<key>SUFeedURL</key>\n\t<string>https://example.com/appcast.xml</string>\n</dict>\n' > "$SP/App/App/Info.plist"
+printf 'MARKETING_VERSION = 2.4.3;\nPRODUCT_BUNDLE_IDENTIFIER = com.example.app;\n' > "$SP/App.xcodeproj/project.pbxproj"
+out=$(sh bin/shipcrate init "$SP" --yes --name App --type app --lang swift --repo o/app --bundle-id com.example.app --tap none 2>&1)
+[ ! -e "$SP/updater/Updater.swift" ] && printf '%s' "$out" | grep -q 'Sparkle: your app keeps updating through Sparkle' && ( cd "$SP" && . scripts/lib.sh && [ "$(manifest_meta version)" = 2.4.3 ] ) \
+  && ok "Sparkle app: no second updater, version from MARKETING_VERSION" || bad "Sparkle app got a second updater (or no version)"
+# A project's own scripts/release.sh (kalfasyan/desto): shipcrate must never run it
+OR="$WORK/own-release"; mkdir -p "$OR/scripts"; printf '#!/bin/sh\ntouch "%s/OWN-RELEASE-RAN"\n' "$WORK" > "$OR/scripts/release.sh"
+sh bin/shipcrate init "$OR" --yes --name orr --type cli --lang python --repo o/orr --tap none >/dev/null
+( cd "$OR" && git init -q && sh "$K/bin/shipcrate" plan 1.0.0 >/dev/null 2>&1 ); [ ! -e "$WORK/OWN-RELEASE-RAN" ] && ok "shipcrate never runs a project's own scripts/release.sh" || bad "shipcrate ran the project's own release.sh!"
 ANO="$WORK/ad-no"; mkdir -p "$ANO"; cp "$AD/Cargo.toml" "$AD/dist-workspace.toml" "$ANO/"
 sh bin/shipcrate init "$ANO" --yes --no-adopt --type cli --lang rust --repo o/xl >/dev/null
 grep -q "^RELEASE_BY='shipcrate'" "$ANO/release.conf" && [ -f "$ANO/.github/workflows/release.yml" ] && ok "--no-adopt keeps shipcrate's own release workflow" || bad "--no-adopt ignored"

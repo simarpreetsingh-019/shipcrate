@@ -17,6 +17,15 @@ manifest_meta() {
   f=$1; [ "$f" = package ] && f=name
   [ -f package.json ] && v=$(sed -n "s/^  \"$f\"[ ]*:[ ]*\"\([^\"]*\)\".*/\1/p" package.json | head -1) && [ -n "$v" ] && {
     [ "$1" = name ] && v=${v##*/}; printf '%s\n' "$v"; return 0; }
+  # dynamic Python versions: [tool.hatch.version] path, or [tool.setuptools.dynamic] version = {attr = "pkg.__version__"}
+  if [ "$1" = version ] && [ -f pyproject.toml ] && grep -q 'dynamic *= *\[[^]]*"version"' pyproject.toml; then
+    vf=$(awk '/^\[tool\.hatch\.version\]/{h=1;next} /^\[/{h=0} h && /^path *=/{gsub(/.*= *"|".*/,""); print; exit}' pyproject.toml)
+    [ -n "$vf" ] || { at=$(sed -n 's/^version *= *{ *attr *= *"\([^"]*\)".*/\1/p' pyproject.toml | head -1); [ -n "$at" ] && vf=$(for d in src/ ""; do f="$d$(printf '%s' "${at%.*}" | tr . /)/__init__.py"; [ -f "$f" ] && echo "$f" && break; f="$d$(printf '%s' "${at%.*}" | tr . /).py"; [ -f "$f" ] && echo "$f" && break; done); }
+    [ -n "$vf" ] && [ -f "$vf" ] && v=$(sed -n 's/^__version__ *= *["'"'"']\([^"'"'"']*\)["'"'"'].*/\1/p' "$vf" | head -1) && [ -n "$v" ] && { printf '%s\n' "$v"; return 0; }
+  fi
+  # Xcode apps: MARKETING_VERSION in the project
+  if [ "$1" = version ]; then for p in ./*.xcodeproj/project.pbxproj; do [ -f "$p" ] || continue
+    v=$(sed -n 's/.*MARKETING_VERSION = \([0-9][0-9A-Za-z.]*\);.*/\1/p' "$p" | head -1); [ -n "$v" ] && { printf '%s\n' "$v"; return 0; }; done; fi
   # go.mod: the name is the last part of the module path (github.com/dhth/omm → omm); Go has no version field
   # (a major-version suffix is skipped: github.com/mdp/qrterminal/v4 → qrterminal)
   [ "$1" = name ] && [ -f go.mod ] && v=$(sed -n 's#^module[ ]*\([^ ]*\).*#\1#p' go.mod | head -1 | sed 's#/v[0-9][0-9]*$##; s#.*/##') && [ -n "$v" ] && { printf '%s\n' "$v"; return 0; }

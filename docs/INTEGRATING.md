@@ -60,6 +60,21 @@ Files shipcrate adds: `release.conf`, `scripts/`, `tests/shipcrate/`, `updater/`
 and a `CHANGELOG.md`/`SECURITY.md` only if you don't have one. Before anything: `shipcrate audit` (read-only) and
 `shipcrate init --dry-run`.
 
+### Mac apps that already use Sparkle
+
+Sparkle stays your updater: `init` sees `SUFeedURL` (or Sparkle in the Xcode project) and adds **no** second updater.
+shipcrate still adds checksums, provenance, an SBOM, `latest.json` for your own servers and the webhook, the audit and
+`plan`. Its update controls map onto Sparkle's appcast, which you publish as today:
+
+| shipcrate | in your Sparkle appcast item |
+|---|---|
+| timed rollout over N days | `<sparkle:phasedRolloutInterval>` (seconds per step; Sparkle rolls out in 7 steps) |
+| required update (`min-version`) | `<sparkle:minimumAutoupdateVersion>` or `<sparkle:criticalUpdate sparkle:version="…"/>` |
+| beta channel | `<sparkle:channel>beta</sparkle:channel>` plus `allowedChannels` in the app |
+| yank | remove the bad item from the appcast (Sparkle then offers the newest remaining one) |
+
+Your appcast items stay signed with your own Sparkle key (`sign_update` / `generate_appcast`); shipcrate never needs it.
+
 ## See how a project ships today: `shipcrate audit`
 
 `shipcrate audit [DIR]` is read-only and works on any repo, with or without shipcrate. It reports the release

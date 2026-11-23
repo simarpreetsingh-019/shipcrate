@@ -51,6 +51,11 @@ project() {
 script() { # script NAME args… : run the project's own scripts/NAME.sh
   n="$1"; shift; P=$(project)
   [ -f "$P/scripts/$n.sh" ] || die "$P/scripts/$n.sh is missing: rerun 'shipcrate init' there to add new scripts (existing files are kept)"
+  # Never run a project's own script that happens to have the same name (desto has its own scripts/release.sh):
+  # with a record of what shipcrate wrote, the script must be in it.
+  if [ -f "$P/.shipcrate/files.sha256" ] && ! grep -q "  scripts/$n.sh\$" "$P/.shipcrate/files.sha256"; then
+    die "scripts/$n.sh is your project's own script, not shipcrate's, so shipcrate won't run it. (init kept yours.) Rename yours, then run shipcrate init again to add shipcrate's."
+  fi
   cd "$P" && exec sh "scripts/$n.sh" "$@"
 }
 
@@ -532,7 +537,12 @@ put TARGETS "$TARGETS"; put KIT_VERSION "$KIT_VERSION"; put RELEASE_BY "$RELEASE
 LIST=$(cd "$T/common" && find . -type f | sed 's#^\./##' | sort | awk '{print "common/" $0 " " $0}')
 # The daily Stats workflow only when download snapshots are on: a scheduled job that does nothing still uses Actions minutes.
 [ "${SHIPCRATE_STATS:-off}" = on ] || LIST=$(printf '%s\n' "$LIST" | grep -v ' \.github/workflows/stats\.yml$')
-if [ "$TYPE" = app ]; then LIST="$LIST
+# A Mac app that already updates with Sparkle keeps Sparkle: never a second updater in the same app.
+SPARKLE=0
+if [ "$TYPE" = app ] && { grep -rqs SUFeedURL --include=Info.plist "$TARGET" || grep -qs 'Sparkle' "$TARGET"/*.xcodeproj/project.pbxproj "$TARGET/Package.resolved"; }; then SPARKLE=1; fi
+if [ "$TYPE" = app ] && [ $SPARKLE = 1 ]; then LIST="$LIST
+app/packaging/homebrew/cask.rb packaging/homebrew/$TOKEN.rb"
+elif [ "$TYPE" = app ]; then LIST="$LIST
 app/packaging/homebrew/cask.rb packaging/homebrew/$TOKEN.rb
 updaters/swift/Updater.swift updater/Updater.swift
 updaters/tests/UpdaterTests.swift tests/shipcrate/UpdaterTests.swift"
@@ -573,6 +583,7 @@ fi
 say "shipcrate $KIT_VERSION → $TARGET"
 say "  $NAME ($TYPE, $KLANG) · github.com/$REPO · tap: $TAP · targets: $TARGETS"
 [ -n "$ADOPT_NOTE" ] && say "  adopting: $ADOPT_NOTE"
+[ "${SPARKLE:-0}" = 1 ] && say "  Sparkle: your app keeps updating through Sparkle; shipcrate adds no second updater. Map: rollout → sparkle:phasedRolloutInterval, required update → sparkle:minimumAutoupdateVersion / criticalUpdate in your appcast (see docs/INTEGRATING.md)"
 [ $DRY = 1 ] && say "  dry run: nothing will be written"
 WROTE=0; SKIPPED=0; WLIST=$(mktemp)
 printf '%s\n' "$LIST" | while read -r src dst; do
@@ -624,7 +635,8 @@ case "$KLANG" in
   go)     W1='move updater/update.go to internal/update/, then: update.Notify(version)' ;;
   swift)  W1='add updater/Updater.swift to your target, then UpdateButton(updater: Updater.shared) in your UI' ;;
 esac
-say "  2. Wire in the update check (one line), e.g. $W1"
+if [ "${SPARKLE:-0}" = 1 ]; then say "  2. Nothing to wire: Sparkle already updates your app (shipcrate adds no second updater)."
+else say "  2. Wire in the update check (one line), e.g. $W1"; fi
 say "  3. Signed updates (recommended): shipcrate keygen"
 say "  4. sh scripts/install-hooks.sh && shipcrate doctor"
 say "  5. git add -A && git commit -m \"chore: set up shipcrate releases\" && git push"

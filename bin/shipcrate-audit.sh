@@ -74,7 +74,10 @@ fi
 
 # ---------- after the release: do installed copies hear about it?
 h "After the release"
-if grep -qsE '^[[:space:]]*install-updater[[:space:]]*=[[:space:]]*true' dist-workspace.toml Cargo.toml; then
+if grep -rqs 'SUFeedURL' --include=Info.plist . 2>/dev/null || grep -qs '"sparkle"\|Sparkle' ./*.xcodeproj/project.pbxproj Package.resolved 2>/dev/null; then
+  ok "Sparkle updates the app (feed: $(grep -rhs -A1 SUFeedURL --include=Info.plist . | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p' | head -1))"
+  grep -rqs SUPublicEDKey --include=Info.plist . && ok "Sparkle updates are signed (EdDSA)" || no "Sparkle updates aren't signed (SUPublicEDKey missing)"
+elif grep -qsE '^[[:space:]]*install-updater[[:space:]]*=[[:space:]]*true' dist-workspace.toml Cargo.toml; then
   ok "dist installs an updater ($NAME-update): users can update, when they think to run it"
   wn "nothing tells users a new version exists (dist's updater only runs when asked)"
 elif grep -rqsE 'releases/latest|latest\.json|update_check|update-check|axoupdater|self_update|selfupdate|Sparkle|SUFeedURL' --include='*.rs' --include='*.go' --include='*.py' --include='*.js' --include='*.ts' --include='*.swift' --include='*.plist' . 2>/dev/null; then
@@ -109,6 +112,7 @@ case "$LANGS" in
 esac
 case "$LANGS" in *go*) if command -v govulncheck >/dev/null; then adv govulncheck ./...; else nt "go: install govulncheck to check"; fi ;; esac
 case "$LANGS" in *node*) if [ -f package-lock.json ] && command -v npm >/dev/null; then adv npm audit --audit-level=high --omit=dev; else nt "node: needs package-lock.json and npm"; fi ;; esac
+case "$LANGS" in *swift*) nt "swift: no standard advisory tool for SwiftPM/Xcode dependencies yet (check GitHub's Dependabot alerts)" ;; esac
 case "$LANGS" in *python*) if command -v pip-audit >/dev/null && [ -f requirements.txt ]; then adv pip-audit -q -r requirements.txt; else nt "python: install pip-audit to check"; fi ;; esac
 
 # ---------- what adopting shipcrate would do here
@@ -118,13 +122,18 @@ else
   T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
   ( tar -cf - --exclude ./.git --exclude ./node_modules --exclude ./target . 2>/dev/null | (cd "$T" && tar -xf -) ) 2>/dev/null
   ( cd "$T" && git init -q 2>/dev/null; git -C "$T" remote add origin "https://github.com/${REPO:-owner/repo}" 2>/dev/null )
-  L=$(${LANGS:+} sh "$KIT/bin/shipcrate" init "$T" --dry-run --yes --type cli --lang "$(printf '%s' "$LANGS" | awk '{print $1}')" --repo "${REPO:-owner/repo}" 2>&1 || true)
+  ATYPE=cli; ls ./*.xcodeproj >/dev/null 2>&1 && ATYPE=app   # a Mac app (Xcode project), not a command-line tool
+  L=$(sh "$KIT/bin/shipcrate" init "$T" --dry-run --yes --type "$ATYPE" --lang "$(printf '%s' "$LANGS" | awk '{print $1}')" --repo "${REPO:-owner/repo}" ${ATYPE:+$( [ "$ATYPE" = app ] && echo --bundle-id "$(sed -n 's/.*PRODUCT_BUNDLE_IDENTIFIER = \([^;]*\);.*/\1/p' ./*.xcodeproj/project.pbxproj 2>/dev/null | grep -v '\$' | head -1 | tr -d '"')" )} 2>&1 || true)
   NEW=$(printf '%s\n' "$L" | grep -c 'would write' || true); KEEP=$(printf '%s\n' "$L" | grep -c 'exists (would ask)' || true)
   BY=$(printf '%s\n' "$L" | sed -n 's/^  adopting: //p')
   [ -n "$BY" ] && nt "$BY"
   ok "adds $NEW file(s); changes none of yours ($KEEP existing file(s) kept as they are)"
+  CL=$(printf '%s\n' "$L" | sed -n 's/^  exists (would ask)  \(scripts\/[a-z-]*\.sh\)$/\1/p' | tr '\n' ' ')
+  [ -n "$CL" ] && wn "your own ${CL% } share names with shipcrate's scripts: they stay yours, and shipcrate won't run them (rename yours to use shipcrate's)"
   [ -n "$PIPE$WF" ] && nt "your builds, file names, tags, Homebrew tap and changelog stay with ${PIPE:-your workflow}; no extra git tags"
-  nt "users get: update notices with the right upgrade command, checksums checked before install, rollout, yank, required updates, announcements, beta"
+  if grep -rqs SUFeedURL --include=Info.plist . 2>/dev/null; then
+    nt "Sparkle stays your updater (no second one is added); shipcrate adds checksums, provenance, latest.json for your servers and webhook, and maps rollout / required updates onto your appcast"
+  else nt "users get: update notices with the right upgrade command, checksums checked before install, rollout, yank, required updates, announcements, beta"; fi
   nt "try it without changing anything: shipcrate init --dry-run"
 fi
 

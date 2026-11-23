@@ -187,6 +187,11 @@ git tag v1.9.9-beta.1
 c "feat!: breaking"
 [ "$(sh scripts/changelog.sh --version)" = 3.0.0 ] || fail "a breaking change after 2.1.0 betas should suggest 3.0.0"
 git tag -d v2.0.0 v2.1.0-beta.1 v2.1.0-beta.2 v1.9.9-beta.1 >/dev/null   # the tests below expect v1.2.3 as the last release
+# The release.sh tests below only make sense for shipcrate's release.sh: a project's own script of that name
+# (kept by init) is never run here.
+if [ -f "$ROOT/.shipcrate/files.sha256" ] && ! grep -q '  scripts/release.sh$' "$ROOT/.shipcrate/files.sha256"; then
+  echo "• scripts/release.sh is the project's own: its tests are skipped"; echo "release scripts and installer: ok"; exit 0
+fi
 # release.sh: one release at a time (a second one is refused while the first runs)
 printf '%s %s %s\n' "$$" "$(hostname 2>/dev/null || echo here)" "9.9.9" > "$(git rev-parse --git-dir)/shipcrate-release.lock"
 OUT=$(sh scripts/release.sh 9.9.10 --yes 2>&1 || true)
