@@ -31,7 +31,7 @@ Ideas from GoReleaser, dist (cargo-dist), Sparkle, Velopack, the Tauri updater a
       they can't.
 - [x] **Generated workflows with a check mode** (`dist generate` / `--check`): rebuild CI and release workflows
       from config, and fail CI when they drift, instead of "your edits" merges in sync.
-- [ ] **Updater as a package** (axoupdater): publish the std-only Rust updater as a crate (and the Python/Node
+- [x] **Updater as a package** (axoupdater): publish the std-only Rust updater as a crate (and the Python/Node
       ones on PyPI/npm), so projects get fixes through their package manager with no file to copy.
 - [x] **`shipcrate plan`** (`dist plan`): one dry run of the whole release (files per platform, installers,
       manifest, tap) without building.

@@ -26,6 +26,7 @@ BINARY = "{{BINARY}}"
 OPT_OUT = "{{ENV}}_NO_UPDATE_CHECK"
 MANIFEST_ENV = "{{ENV}}_UPDATE_MANIFEST"
 CHANNEL_ENV = "{{ENV}}_CHANNEL"
+TOKEN = "{{TOKEN}}"  # User-Agent and cache folder name
 DAY = 86400
 
 
@@ -97,7 +98,7 @@ class Policy:
         if not (url.startswith("https://") or (self.allow_file and url.startswith("file://"))
                 or (self.local and url.startswith(self.local))):
             raise ValueError(f"refusing {url}")
-        req = urllib.request.Request(url, headers={"User-Agent": "{{TOKEN}}-update-check"})
+        req = urllib.request.Request(url, headers={"User-Agent": f"{TOKEN}-update-check"})
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (scheme checked above)
             return r.read()
 
@@ -317,7 +318,7 @@ def fetch_latest(policy=None):
 
 def _cache_file():
     base = os.environ.get("XDG_CACHE_HOME") or os.environ.get("LOCALAPPDATA") or Path.home() / ".cache"
-    return Path(base) / "{{TOKEN}}" / "update-check.json"
+    return Path(base) / TOKEN / "update-check.json"
 
 
 def is_homebrew():

@@ -38,6 +38,7 @@ const OPT_OUT: &str = "{{ENV}}_NO_UPDATE_CHECK";
 const MANIFEST_ENV: &str = "{{ENV}}_UPDATE_MANIFEST";
 const CHANNEL_ENV: &str = "{{ENV}}_CHANNEL";
 const CACHE_DIR: &str = "{{TOKEN}}";
+const USER_AGENT: &str = "{{TOKEN}}-update-check";
 const DAY: u64 = 86_400;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -639,7 +640,7 @@ impl Policy {
 
 fn curl(p: &Policy, args: &[&str]) -> Option<Vec<u8>> {
     let out = Command::new("curl")
-        .args(["-fsSL", "--max-time", "120", "--proto", p.proto(), "-A", "{{TOKEN}}-update-check"])
+        .args(["-fsSL", "--max-time", "120", "--proto", p.proto(), "-A", USER_AGENT])
         .args(args)
         .output()
         .ok()?;

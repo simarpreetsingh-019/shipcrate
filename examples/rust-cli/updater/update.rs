@@ -38,6 +38,7 @@ const OPT_OUT: &str = "HELLO_SHIP_NO_UPDATE_CHECK";
 const MANIFEST_ENV: &str = "HELLO_SHIP_UPDATE_MANIFEST";
 const CHANNEL_ENV: &str = "HELLO_SHIP_CHANNEL";
 const CACHE_DIR: &str = "hello-ship";
+const USER_AGENT: &str = "hello-ship-update-check";
 const DAY: u64 = 86_400;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -639,7 +640,7 @@ impl Policy {
 
 fn curl(p: &Policy, args: &[&str]) -> Option<Vec<u8>> {
     let out = Command::new("curl")
-        .args(["-fsSL", "--max-time", "120", "--proto", p.proto(), "-A", "hello-ship-update-check"])
+        .args(["-fsSL", "--max-time", "120", "--proto", p.proto(), "-A", USER_AGENT])
         .args(args)
         .output()
         .ok()?;

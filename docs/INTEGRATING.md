@@ -28,6 +28,31 @@ shipcrate adds to what a project already has and never replaces it silently. `sh
   checks your signature, so a compromised GitHub account or mirror can't push an update; the cost is keeping
   the key safe) and asks before doing anything.
 
+## The updater as a package (instead of a copied file)
+
+The same updater code is also built as packages, so updater fixes can arrive through your package manager:
+
+```js
+const update = require("shipcrate-update");          // npm
+update.configure({ repo: "owner/mycli", binary: "mycli" });
+await update.notify(version);
+```
+
+```python
+import shipcrate_update as update                     # PyPI: shipcrate-update
+update.configure(repo="owner/mycli", binary="mycli")
+update.notify(__version__)
+```
+
+```rust
+// crate: shipcrate-updater. Creates `mod update` in your crate, with your values as constants.
+shipcrate_updater::updater!(repo: "owner/mycli", binary: "mycli", env: "MYCLI", token: "mycli", public_key: "");
+update::notify(env!("CARGO_PKG_VERSION"));
+```
+
+`env` names the environment variables (`MYCLI_NO_UPDATE_CHECK`, `MYCLI_CHANNEL`); `public_key` turns on signed
+updates. The API is the one in the copied files. Maintainers build them with `sh tools/build-packages.sh`.
+
 ## Keep the workflows in step with release.conf
 
 `shipcrate workflows` compares `.github/workflows/` with what `release.conf` generates today (after you change

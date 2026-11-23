@@ -28,6 +28,7 @@ const BINARY = "hello-node";
 const OPT_OUT = "HELLO_NODE_NO_UPDATE_CHECK";
 const MANIFEST_ENV = "HELLO_NODE_UPDATE_MANIFEST";
 const CHANNEL_ENV = "HELLO_NODE_CHANNEL";
+const TOKEN = "hello-node";   // User-Agent and cache folder name
 const DAY = 86400 * 1000;
 
 function checksAllowed() {
@@ -91,7 +92,7 @@ function policy(opts = {}) {
 async function get(url, p, timeout = 15000) {
   if (url.startsWith("file://") && p.allowFile) return fs.readFileSync(fileURLToPath(url));
   if (!url.startsWith("https://") && !(p.local && url.startsWith(p.local))) throw new Error(`refusing ${url}`);
-  const r = await fetch(url, { headers: { "User-Agent": "hello-node-update-check" }, signal: AbortSignal.timeout(timeout) });
+  const r = await fetch(url, { headers: { "User-Agent": `${TOKEN}-update-check` }, signal: AbortSignal.timeout(timeout) });
   if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
   return Buffer.from(await r.arrayBuffer());
 }
@@ -191,7 +192,7 @@ async function fetchLatest(p = policy()) {
   try { return parseManifest(await manifestBody(p), platformKey(), p); } catch { return null; }
 }
 
-const cacheFile = () => path.join(process.env.XDG_CACHE_HOME || process.env.LOCALAPPDATA || path.join(os.homedir(), ".cache"), "hello-node", "update-check.json");
+const cacheFile = () => path.join(process.env.XDG_CACHE_HOME || process.env.LOCALAPPDATA || path.join(os.homedir(), ".cache"), TOKEN, "update-check.json");
 const exePath = () => fs.realpathSync(process.argv[1] || process.execPath);
 const isHomebrew = () => /\/Cellar\/|\/homebrew\/|\/linuxbrew\//.test(exePath());
 const isNpm = () => /node_modules/.test(exePath());
