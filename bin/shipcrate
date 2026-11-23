@@ -581,7 +581,7 @@ printf '%s\n' "$LIST" | while read -r src dst; do
     if [ $DRY = 1 ]; then say "  exists (would ask)  $dst"; continue; fi
     if [ $YES = 1 ]; then
       [ $FORCE = 1 ] || { say "  skipped (exists)    $dst"; continue; }
-    elif [ -t 0 ]; then
+    elif [ $INTERACTIVE = 1 ]; then   # (stdin here is the file list: ask on the terminal)
       printf '  %s exists. Overwrite? [y/N] ' "$dst"; read -r ok </dev/tty
       case "$ok" in y|Y|yes) ;; *) say "  kept                $dst"; continue ;; esac
     else say "  skipped (exists)    $dst"; continue; fi
@@ -617,7 +617,16 @@ say ""
 say "Next (the same order /shipcrate:setup follows):"
 if [ "$RELEASE_BY" = shipcrate ]; then say "  1. release.conf: check BUILD_CMD, ARTIFACT and VERSION_CMD match your build."
 else say "  1. release.conf: ASSET must match the file names $RELEASE_BY publishes ({target} {triple} {tag}): shipcrate plan checks them."; fi
-say "  2. Wire in the update check: move the file from updater/ into your code (its top comment shows how)."
-say "  3. Signed updates (recommended): sh scripts/keygen.sh"
-say "  4. sh scripts/install-hooks.sh && sh scripts/check.sh"
-say "  5. Commit, push, then: sh scripts/release.sh 0.1.0 --dry-run"
+case "$KLANG" in
+  rust)   W1='src/main.rs: #[path = "../updater/update.rs"] mod update;   then in main: update::notify(env!("CARGO_PKG_VERSION"));' ;;
+  python) W1='move updater/update_check.py into your package, then: update_check.notify(__version__)' ;;
+  node)   W1='const update = require("./updater/update-check"); then: await update.notify(version)' ;;
+  go)     W1='move updater/update.go to internal/update/, then: update.Notify(version)' ;;
+  swift)  W1='add updater/Updater.swift to your target, then UpdateButton(updater: Updater.shared) in your UI' ;;
+esac
+say "  2. Wire in the update check (one line), e.g. $W1"
+say "  3. Signed updates (recommended): shipcrate keygen"
+say "  4. sh scripts/install-hooks.sh && shipcrate doctor"
+say "  5. git add -A && git commit -m \"chore: set up shipcrate releases\" && git push"
+LASTV=$(cd "$TARGET" && TAG_PREFIX="$TAG_PREFIX" && . "$T/common/scripts/lib.sh" && release_tags stable | head -1)
+say "  6. shipcrate changelog --write, then shipcrate plan (seconds) and shipcrate release auto --dry-run${LASTV:+ (last release: $LASTV)}"

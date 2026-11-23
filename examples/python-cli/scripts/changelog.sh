@@ -14,7 +14,8 @@ TAG_PREFIX=$(sed -n "s/^TAG_PREFIX='\([^']*\)'.*/\1/p" release.conf 2>/dev/null)
 LAST=$(release_tags stable | head -1)   # skips v1, channel, betas
 BASE=$(tag_version "$LAST"); [ -n "$BASE" ] || BASE=0.0.0
 RANGE="${LAST:+$LAST..}HEAD"
-LOG=$(git log "$RANGE" --no-merges --format='%s%x1f%b%x1e' 2>/dev/null || true)
+# (commits that only add or update shipcrate itself aren't news for your users)
+LOG=$(git log "$RANGE" --no-merges --format='%s%x1f%b%x1e' 2>/dev/null | awk -v RS='\036' -v ORS='\036' 'tolower($0) !~ /^[^\037]*(set ?up|setting up|add|adopt|sync|update)[^\037]*shipcrate/' || true)
 [ -n "$LOG" ] || { echo "No commits since ${LAST:-the start}." >&2; exit 1; }
 
 OUT=$(printf '%s' "$LOG" | awk -v RS='\036' -v FS='\037' '

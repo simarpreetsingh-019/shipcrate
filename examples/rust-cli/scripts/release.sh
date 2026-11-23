@@ -167,7 +167,14 @@ if [ $PLAN = 1 ]; then
   if [ "$TAP_REPO" = none ]; then TP="none (TAP_REPO=none)"
   elif [ $PRE = 1 ]; then TP="$TAP_REPO unchanged (pre-release)"
   elif [ -z "$ROLLOUT_DAYS" ] && [ "$ROLLOUT" -lt 100 ]; then TP="$TAP_REPO bumped when the rollout reaches 100%"
-  else TP="$TAP_REPO bumped to $V"; fi
+  else TP="$TAP_REPO bumped to $V"
+    # a handwritten multi-platform formula is left alone by tap.sh (see there): say so now
+    set -- $TARGETS
+    if [ $# -gt 1 ] && command -v gh >/dev/null; then
+      FB=$(gh api -H "Accept: application/vnd.github.raw" "repos/$TAP_REPO/contents/$TAP_FILE" 2>/dev/null || true)
+      [ -n "$FB" ] && ! printf '%s' "$FB" | grep -q '# shipcrate:' && TP="$TAP_REPO/$TAP_FILE is your own formula: left alone (update it yourself, or let shipcrate own it)"
+    fi
+  fi
   row Homebrew "$TP"
   row Webhook "$([ -n "${RELEASE_WEBHOOK_URL:-}" ] && echo "POST release event to $(printf '%s' "$RELEASE_WEBHOOK_URL" | sed 's#^\(https*://[^/]*\).*#\1#')/…" || echo 'none (RELEASE_WEBHOOK_URL not set here)')"
   say ""

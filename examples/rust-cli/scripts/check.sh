@@ -40,7 +40,9 @@ lint_workflows() {
     grep -nE 'echo .*\$\{\{ *secrets\.' "$f" | sed "s|^|$f: never echo secrets: |"
     grep -nE 'run:.*\$\{\{ *github\.event\.(issue|pull_request|comment|head_commit)' "$f" | sed "s|^|$f: untrusted input in run: (use env:) |"
     grep -nE '^\s*(-\s*)?uses:' "$f" | grep -vE "uses: *(actions/|github/|\./)|@[0-9a-f]{40}" | sed "s|^|$f: third-party action not pinned to a commit SHA: |"
-  done | { OUT=$(cat); [ -z "$OUT" ] || { echo "$OUT"; exit 1; }; }
+  done | { OUT=$(cat); [ -z "$OUT" ] || { echo "$OUT"
+    printf '%s' "$OUT" | grep -q 'not pinned' && echo "    how to pin: uses: owner/action@<commit SHA> # v2  (the SHA: gh api repos/OWNER/ACTION/commits/v2 -q .sha)"
+    exit 1; }; }
 }
 # release.conf is committed: it must never hold a credential.
 lint_conf() { ! grep -nE '(TOKEN|SECRET|PASSWORD|API_KEY|WEBHOOK_URL)=["'"'"']?[^"'"'"' ]{8,}' release.conf | grep -v '^[0-9]*:TOKEN=' ; }

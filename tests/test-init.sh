@@ -203,6 +203,14 @@ out=$(cd "$AU" && sh "$K/bin/shipcrate" audit 2>&1); md=$(cd "$AU" && sh "$K/bin
 printf '%s' "$out" | grep -q 'not pinned to a commit' && printf '%s' "$out" | grep -q 'no top-level permissions' && printf '%s' "$out" | grep -q 'changes none of yours' \
   && printf '%s' "$md" | grep -q '^## shipcrate audit: au' && [ -z "$(git -C "$AU" status --porcelain)" ] \
   && ok "audit: finds workflow gaps, says adopting changes none of their files, Markdown, read-only" || bad "audit: $(printf '%s' "$out" | tail -3)"
+# First-time user (found by typing through romaintb/terminalist): setup commits stay out of release notes, and notes
+# don't promise `NAME upgrade` before the update check is wired into the code.
+FT="$WORK/first"; mkdir -p "$FT"; printf '[package]\nname = "ft"\nversion = "0.6.1"\n' > "$FT/Cargo.toml"
+( cd "$FT" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: a bug" && git tag v0.6.1 )
+sh bin/shipcrate init "$FT" --yes --type cli --lang rust --repo o/ft >/dev/null
+( cd "$FT" && git add -A && git -c user.email=t@x -c user.name=t commit -qm "Set up shipcrate" --no-verify )
+( cd "$FT" && sh scripts/changelog.sh --version >/dev/null 2>&1 ) && bad "the shipcrate setup commit became a release" || ok "changelog: setting up shipcrate isn't news for users"
+( cd "$FT" && printf '## [0.6.2]\n- x\n' >> CHANGELOG.md && sh scripts/release-notes.sh 0.6.2 | grep -q 'ft upgrade' ) && bad "notes promise 'ft upgrade' before it's wired" || ok "release notes don't promise an upgrade command before it's wired"
 ANO="$WORK/ad-no"; mkdir -p "$ANO"; cp "$AD/Cargo.toml" "$AD/dist-workspace.toml" "$ANO/"
 sh bin/shipcrate init "$ANO" --yes --no-adopt --type cli --lang rust --repo o/xl >/dev/null
 grep -q "^RELEASE_BY='shipcrate'" "$ANO/release.conf" && [ -f "$ANO/.github/workflows/release.yml" ] && ok "--no-adopt keeps shipcrate's own release workflow" || bad "--no-adopt ignored"
