@@ -8,6 +8,7 @@
 #   shipcrate doctor                   check this project's setup and explain any fixes
 #   shipcrate sync [--dry-run]         refresh shipcrate's own files in a project from this shipcrate release
 #   shipcrate sync --show FILE         compare one of your files (install.sh, a workflow…) with shipcrate's version
+#   shipcrate workflows [--check|--write]  CI/release workflows vs release.conf (--check fails on drift, for CI)
 #   shipcrate sync --take FILE         use shipcrate's version of FILE even if you edited it (repeatable; no question)
 #
 # Every day (run inside a project; they call the project's own scripts/):
@@ -117,6 +118,43 @@ compare_pieces() {
 
 # Refresh the files shipcrate owns (scripts/, tests/shipcrate/, .githooks/, updater/) from this shipcrate version.
 # Everything else (release.conf values, workflows, installers, your code) is left alone and only reported.
+# generate DIR: what shipcrate would write for this project today (from release.conf), into DIR.
+generate() {
+  GEN_DIR="$1"; DESCS=$(sed -n 's/^  desc "\(.*\)"$/\1/p' packaging/homebrew/*.rb 2>/dev/null | head -1)
+  set -- --yes --name "$PRODUCT" --type "$TYPE" --lang "$KIT_LANG" --repo "$REPO" --tap "$TAP_REPO"
+  [ -n "$DESCS" ] && set -- "$@" --desc "$DESCS"
+  [ "$TYPE" = cli ] && set -- "$@" --targets "$TARGETS"
+  [ "$TYPE" = app ] && [ "$BUNDLE_ID" != none ] && set -- "$@" --bundle-id "$BUNDLE_ID"
+  mkdir -p "$GEN_DIR" && SHIPCRATE_STATS="${STATS_SNAPSHOTS:-off}" sh "$KIT/bin/shipcrate" init "$GEN_DIR" "$@" >/dev/null && [ -f "$GEN_DIR/release.conf" ]
+}
+
+# shipcrate workflows [--check | --write [FILE…]]: CI and release workflows regenerated from release.conf.
+workflows() {
+  MODE=show; ONLY=""
+  for a in "$@"; do case "$a" in --check) MODE=check ;; --write) MODE=write ;; --allow-dev) ;; -*) die "workflows: unknown option $a" ;; *) ONLY="$ONLY ${a#./}" ;; esac; done
+  P=$(project); cd "$P"; . ./release.conf
+  W=$(mktemp -d); trap 'rm -rf "${W:?}"' EXIT
+  generate "$W/new" || die "workflows: couldn't generate them"
+  drift=0; ls "$W/new/.github/workflows/"*.yml >/dev/null 2>&1 || die "workflows: nothing was generated"
+  for f in $(cd "$W/new" && ls .github/workflows/*.yml); do
+    [ -z "$ONLY" ] || case " $ONLY " in *" $f "*) ;; *) continue ;; esac
+    if [ ! -f "$f" ]; then st="missing"; elif cmp -s "$W/new/$f" "$f"; then say "  ✔ $f matches release.conf"; continue
+    else st="differs ($(diff "$f" "$W/new/$f" | grep -c '^[<>]') lines)"; fi
+    drift=$((drift+1))
+    case "$MODE" in
+      write) mkdir -p .github/workflows; cp "$W/new/$f" "$f"; say "  ✎ $f regenerated (was $st)" ;;
+      check) say "  ✗ $f $st"; [ -n "${GITHUB_ACTIONS:-}" ] && echo "::error file=$f::$f doesn't match what release.conf generates (shipcrate workflows --write, or keep your edits and drop this check)" ;;
+      *) say "  • $f $st"; diff -u "$f" "$W/new/$f" 2>/dev/null | sed -n '3,12p' | sed 's/^/      /' ;;
+    esac
+  done
+  [ "${STATS_SNAPSHOTS:-off}" = on ] || { [ -f .github/workflows/stats.yml ] && say "  • .github/workflows/stats.yml exists but STATS_SNAPSHOTS is off (shipcrate sync offers to remove it)"; }
+  case "$MODE" in
+    check) [ $drift = 0 ] && say "✓ workflows match release.conf (shipcrate $KIT_VERSION)" || { say "✗ $drift workflow(s) drifted. Regenerate: shipcrate workflows --write"; return 1; } ;;
+    write) [ $drift = 0 ] && say "✓ nothing to regenerate" || say "✓ $drift workflow(s) regenerated: review with git diff, then commit" ;;
+    *) [ $drift = 0 ] && say "✓ workflows match release.conf" || say "$drift differ. Regenerate: shipcrate workflows --write [FILE]. Check in CI: shipcrate workflows --check" ;;
+  esac
+}
+
 sync_project() {
   DRYS=0; YESS=0; DEV=0; SHOW=""; NEXTA=""; TAKE=" "
   for a in "$@"; do
@@ -129,13 +167,8 @@ sync_project() {
   if ! kit_release && [ $DEV = 0 ]; then
     die "this shipcrate ($KIT) isn't a release (rule: sync only from releases). Install a release (brew upgrade shipcrate / shipcrate self-update), or pass --allow-dev for a throwaway copy"
   fi
-  DESCS=$(sed -n 's/^  desc "\(.*\)"$/\1/p' packaging/homebrew/*.rb 2>/dev/null | head -1)
   W=$(mktemp -d); trap 'rm -rf "${W:?}"' EXIT
-  set -- --yes --name "$PRODUCT" --type "$TYPE" --lang "$KIT_LANG" --repo "$REPO" --tap "$TAP_REPO"
-  [ -n "$DESCS" ] && set -- "$@" --desc "$DESCS"
-  [ "$TYPE" = cli ] && set -- "$@" --targets "$TARGETS"
-  [ "$TYPE" = app ] && [ "$BUNDLE_ID" != none ] && set -- "$@" --bundle-id "$BUNDLE_ID"
-  mkdir -p "$W/new"; SHIPCRATE_STATS="${STATS_SNAPSHOTS:-off}" sh "$KIT/bin/shipcrate" init "$W/new" "$@" >/dev/null || die "sync: couldn't generate the new files"
+  generate "$W/new" || die "sync: couldn't generate the new files"
   if [ -n "$SHOW" ]; then   # compare one of your files with shipcrate's current version of it; changes nothing
     [ -f "$W/new/$SHOW" ] || die "shipcrate has no $SHOW for this project"
     if [ -f "$SHOW" ]; then diff -u "$SHOW" "$W/new/$SHOW" | sed "2s|^+++ .*|+++ shipcrate's $SHOW|" || true; else cat "$W/new/$SHOW"; fi
@@ -261,6 +294,7 @@ case "$cmd" in
     sh setup.sh "$@"
     exit 0 ;;
   sync) sync_project "$@"; exit $? ;;
+  workflows) workflows "$@"; exit $? ;;
   status) status; exit 0 ;;
   doctor) doctor; exit $? ;;
   demo) exec sh "$KIT/examples/demo.sh" ;;

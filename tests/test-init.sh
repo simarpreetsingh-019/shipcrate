@@ -97,6 +97,14 @@ printf '{\n  "name": "j",\n  "version": "1.0.0",\n  "dependencies": { "x": "1.0.
 ( cd "$WORK/pj" && . "$K/templates/common/scripts/lib.sh" && write_version 3.0.0 ) >/dev/null 2>&1
 grep -q '"version": "3.0.0"' "$WORK/pj/package.json" && grep -q '"x": "1.0.0"' "$WORK/pj/package.json" && ok "auto version write in package.json leaves dependencies alone" || bad "package.json write wrong"
 
+# shipcrate workflows: --check passes when they match release.conf, fails on drift; --write regenerates.
+WF="$WORK/wf"; mkdir -p "$WF"; sh bin/shipcrate init "$WF" --yes --name wf --type cli --lang rust --repo e/wf >/dev/null
+( cd "$WF" && sh "$K/bin/shipcrate" workflows --check >/dev/null 2>&1 ) && ok "workflows --check passes right after init" || bad "workflows --check failed on a fresh project"
+echo "# edit" >> "$WF/.github/workflows/ci.yml"
+( cd "$WF" && sh "$K/bin/shipcrate" workflows --check >/dev/null 2>&1 ) && bad "workflows --check missed a drifted ci.yml" || ok "workflows --check fails on drift"
+( cd "$WF" && sh "$K/bin/shipcrate" workflows --write >/dev/null 2>&1 && sh "$K/bin/shipcrate" workflows --check >/dev/null 2>&1 ) && ok "workflows --write regenerates them" || bad "workflows --write didn't fix the drift"
+( cd "$SN" && sh "$K/bin/shipcrate" sync --allow-dev --yes --dry-run 2>&1 | grep -q 'Dry run' ) && ok "sync still generates (shared generate)" || bad "sync broke"
+
 # webhook-test.sh: valid sample bodies, a valid Postman collection, and a full run against the demo receiver.
 WH="$WORK/wh"; mkdir -p "$WH"; sh bin/shipcrate init "$WH" --yes --name wh --type cli --lang python --repo e/wh >/dev/null
 okj=1; for e in release security announcement yank; do (cd "$WH" && sh scripts/webhook-test.sh --print $e) | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null || okj=0; done

@@ -28,6 +28,19 @@ shipcrate adds to what a project already has and never replaces it silently. `sh
   checks your signature, so a compromised GitHub account or mirror can't push an update; the cost is keeping
   the key safe) and asks before doing anything.
 
+## Keep the workflows in step with release.conf
+
+`shipcrate workflows` compares `.github/workflows/` with what `release.conf` generates today (after you change
+`TARGETS` or `BUILD_WHERE`, say). `--write [FILE]` regenerates them; your edits stay in git history. To have CI fail
+when they drift (learned from `dist generate --check`), add a step:
+
+```yaml
+- uses: simarpreetsingh-019/shipcrate@v1
+  with: { command: workflows, args: "--check" }
+```
+
+It's opt-in on purpose: if you edit your workflows by hand, leave the check out and compare with `shipcrate workflows`.
+
 ## Updating shipcrate in a live app (6 rules)
 
 The updater is the one part of an app that can't fix itself, so changes to it go out carefully:

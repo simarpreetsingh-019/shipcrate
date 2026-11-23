@@ -29,7 +29,7 @@ Ideas from GoReleaser, dist (cargo-dist), Sparkle, Velopack, the Tauri updater a
 - [x] **Config from the project's own manifest** (dist reads `[workspace.metadata.dist]`): take name, version,
       description and targets from Cargo.toml, package.json or pyproject.toml, so release.conf only holds what
       they can't.
-- [ ] **Generated workflows with a check mode** (`dist generate` / `--check`): rebuild CI and release workflows
+- [x] **Generated workflows with a check mode** (`dist generate` / `--check`): rebuild CI and release workflows
       from config, and fail CI when they drift, instead of "your edits" merges in sync.
 - [ ] **Updater as a package** (axoupdater): publish the std-only Rust updater as a crate (and the Python/Node
       ones on PyPI/npm), so projects get fixes through their package manager with no file to copy.
