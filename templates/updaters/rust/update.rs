@@ -862,6 +862,18 @@ pub fn upgrade(current: &str, rollback: bool) -> Result<String, String> {
     upgrade_at(&current_exe()?, current, rollback, &Policy::from_env())
 }
 
+/// The program at the top of the unpacked archive, or one folder down (dist and others pack NAME-TARGET/NAME).
+/// Exactly one regular file (never a link), or nothing.
+fn unpacked_binary(dir: &Path, file: &str) -> Option<PathBuf> {
+    let regular = |p: &Path| fs::symlink_metadata(p).map(|m| m.file_type().is_file()).unwrap_or(false);
+    let top = dir.join(file);
+    if regular(&top) { return Some(top); }
+    let found: Vec<PathBuf> = fs::read_dir(dir).ok()?.flatten()
+        .filter(|e| fs::symlink_metadata(e.path()).map(|m| m.file_type().is_dir()).unwrap_or(false))
+        .map(|e| e.path().join(file)).filter(|p| regular(p)).collect();
+    if found.len() == 1 { found.into_iter().next() } else { None }
+}
+
 pub fn upgrade_at(exe: &Path, current: &str, rollback: bool, p: &Policy) -> Result<String, String> {
     let dir = exe.parent().ok_or("no parent folder")?.to_path_buf();
     let file = exe.file_name().ok_or("bad path")?.to_string_lossy().to_string();
@@ -890,10 +902,7 @@ pub fn upgrade_at(exe: &Path, current: &str, rollback: bool, p: &Policy) -> Resu
             return Err("checksum mismatch: download rejected, nothing changed".to_string());
         }
         let ok = Command::new("tar").args(["-xf", &a, "-C"]).arg(&tmp).status().map(|s| s.success()).unwrap_or(false);
-        let new = tmp.join(&file);
-        if !ok || !new.is_file() || fs::symlink_metadata(&new).map(|m| m.file_type().is_symlink()).unwrap_or(true) {
-            return Err("couldn't unpack the release".into());
-        }
+        let new = match unpacked_binary(&tmp, &file) { Some(p) if ok => p, _ => return Err("couldn't unpack the release".into()) };
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1068,6 +1077,24 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[test]
+    fn program_one_folder_down() {
+        let root = env::temp_dir().join(format!("{BINARY}-layout-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("one/a")).unwrap();
+        fs::write(root.join("one/a").join(BINARY), "new").unwrap();
+        assert_eq!(unpacked_binary(&root.join("one"), BINARY).map(|p| fs::read_to_string(p).unwrap()), Some("new".into()));
+        fs::create_dir_all(root.join("two/a")).unwrap();
+        fs::create_dir_all(root.join("two/b")).unwrap();
+        fs::write(root.join("two/a").join(BINARY), "1").unwrap();
+        fs::write(root.join("two/b").join(BINARY), "2").unwrap();
+        assert!(unpacked_binary(&root.join("two"), BINARY).is_none()); // two candidates: refuse
+        fs::create_dir_all(root.join("deep/a/b")).unwrap();
+        fs::write(root.join("deep/a/b").join(BINARY), "x").unwrap();
+        assert!(unpacked_binary(&root.join("deep"), BINARY).is_none()); // deeper than one folder: refuse
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn upgrade_end_to_end_with_checksum_and_rollback() {
         let root = env::temp_dir().join(format!("{BINARY}-upgrade-test-{}", std::process::id()));

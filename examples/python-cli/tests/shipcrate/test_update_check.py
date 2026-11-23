@@ -169,6 +169,23 @@ class RolloutAndYank(unittest.TestCase):
         self.assertTrue(u.Policy().manifest.endswith("/releases/latest/download/latest.json"))
 
 
+class Layouts(unittest.TestCase):
+    def test_program_one_folder_down(self):
+        """dist (and others) pack NAME-TARGET/NAME; a second copy or a deeper path is refused."""
+        def tar(entries):
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w:xz") as t:
+                for name, data in entries:
+                    info = tarfile.TarInfo(name); info.size = len(data); t.addfile(info, io.BytesIO(data))
+            return buf.getvalue()
+        b = u.BINARY
+        self.assertEqual(u._payload("x.tar.xz", tar([(f"{b}-aarch64-apple-darwin/{b}", b"new"), ("README.md", b"r")]), b), b"new")
+        self.assertEqual(u._payload("x.tar.xz", tar([(f"./{b}", b"top")]), b), b"top")
+        self.assertIsNone(u._payload("x.tar.xz", tar([(f"a/{b}", b"1"), (f"c/{b}", b"2")]), b), "two candidates: refuse")
+        self.assertIsNone(u._payload("x.tar.xz", tar([(f"a/b/{b}", b"deep")]), b), "deeper than one folder: refuse")
+        self.assertIsNone(u._payload("x.tar.xz", tar([(f"../{b}", b"evil")]), b))
+
+
 class Upgrade(unittest.TestCase):
     def test_tampered_refused_good_swapped_rollback(self):
         with tempfile.TemporaryDirectory() as d:

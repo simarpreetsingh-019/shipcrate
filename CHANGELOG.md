@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- **Adopting shipcrate next to an existing release pipeline** (`init --adopt` on the roadmap; tried on xleak with dist, dlm, terrahour in private sandboxes): `init` detects dist, GoReleaser or a workflow run by tags or releases and adds instead of replacing: no second release or CI workflow, the project's own file names (`ASSET` gains `{triple}` and `{tag}`; set from dist's config automatically), a dist-managed tap left alone, and a new `shipcrate-manifest` workflow that writes `latest.json` from the published files (checked against the pipeline's own `.sha256`). `release.sh` waits for it, `plan` checks the names against the last release. `--no-adopt` keeps the old behaviour.
+- **Updaters install dist-style archives:** `.tar.xz`, and the program one folder down (`NAME-TARGET/NAME`); exactly one regular file, never a link. Verified by upgrading a real xleak 0.2.6 (built by dist) and dlm 0.9.0 from their GitHub releases in a sandbox.
+
 ### Fixed (found by adopting shipcrate on an outside project, agourlay/dlm, in a private sandbox)
 - **First shipcrate release of an existing project was blocked** by rules meant for projects whose users already run the updater: "beta first", "update-path test" and "keep download names" (dlm puts the version in its file names). Beta-first and the update-path test now apply only when installed copies update themselves (the last release was made with shipcrate, or its code had its own updater, as Thermo's did), and old file names with the version in them may change. `plan` says when it's the first release with update checks.
 - **Rust updater:** no "never used" warnings when only `notify` is wired, and clean under `clippy -D warnings` on edition 2024 too.

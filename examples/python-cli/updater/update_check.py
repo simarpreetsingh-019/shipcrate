@@ -448,6 +448,24 @@ def upgrade(current, rollback=False):
     return upgrade_at(Path(sys.argv[0]).resolve(), current, rollback, Policy())
 
 
+def _member_ok(name, binary):
+    """The program at the top of the archive, or one folder down (dist and others pack NAME-TARGET/NAME)."""
+    parts = [p for p in name.split("/") if p not in ("", ".")]
+    return parts[-1:] == [binary] and len(parts) <= 2 and ".." not in parts
+
+
+def _payload(asset_name, data, binary):
+    """The program's bytes from a .zip or tar archive (gz, xz…): exactly one regular file named like it, else None."""
+    if asset_name.endswith(".zip"):
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            names = [n for n in z.namelist() if _member_ok(n, binary) and not n.endswith("/")]
+            return z.read(names[0]) if len(names) == 1 else None
+    with tarfile.open(fileobj=io.BytesIO(data)) as t:
+        ms = [m for m in t.getmembers() if _member_ok(m.name, binary) and m.isfile()]
+        f = t.extractfile(ms[0]) if len(ms) == 1 else None
+        return f.read() if f else None
+
+
 def upgrade_at(exe, current, rollback, policy):
     exe = Path(exe)
     old = exe.with_name(f".{exe.name}.old")
@@ -471,16 +489,7 @@ def upgrade_at(exe, current, rollback, policy):
     data = policy.get(a["url"], timeout=120)
     if hashlib.sha256(data).hexdigest() != a["sha256"]:
         return "Checksum mismatch: download rejected, nothing changed."
-    want = {exe.name, f"./{exe.name}"}
-    if a["name"].endswith(".zip"):
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            names = [n for n in z.namelist() if n in want]
-            payload = z.read(names[0]) if names else None
-    else:
-        with tarfile.open(fileobj=io.BytesIO(data)) as t:
-            m = next((m for m in t.getmembers() if m.name in want and m.isfile()), None)
-            f = t.extractfile(m) if m else None
-            payload = f.read() if f else None
+    payload = _payload(a["name"], data, exe.name)
     if payload is None:
         return "Couldn't unpack the release."
     staged = exe.with_name(f".{exe.name}.new")

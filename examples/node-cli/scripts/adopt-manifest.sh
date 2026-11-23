@@ -1,0 +1,45 @@
+#!/bin/sh
+# latest.json for a release that another pipeline published (dist, GoReleaser or your own workflow; RELEASE_BY in
+# release.conf). Run by .github/workflows/shipcrate-manifest.yml when the release is published, or by hand:
+#   sh scripts/adopt-manifest.sh v1.2.0 [--no-upload]
+# Waits (up to WAIT_MINUTES, default 40) until every file in ASSET for TARGETS is on the release, downloads each one,
+# checks it against the release's own .sha256 when there is one, writes dist/latest.json (signed if signed updates are
+# on) and SHA256SUMS, and uploads them. Then the beta channel and your webhook, like a shipcrate release.
+set -eu
+cd "$(dirname "$0")/.."
+. ./release.conf; . scripts/lib.sh
+TAG="${1:?usage: adopt-manifest.sh <tag> [--no-upload]}"; UPLOAD=1; [ "${2:-}" = --no-upload ] && UPLOAD=0
+V="${TAG#v}"; export V
+die() { echo "✗ $*"; exit 1; }
+PRE=0; case "$V" in *-*) PRE=1 ;; esac
+WANT=""; for t in $TARGETS; do WANT="$WANT $(asset_for "$t")"; done
+echo "→ $TAG: waiting for$WANT"
+i=0; max=$(( ${WAIT_MINUTES:-40} * 4 ))
+while :; do
+  have=$(gh release view "$TAG" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
+  missing=""; for a in $WANT; do printf '%s\n' "$have" | grep -qxF "$a" || missing="$missing $a"; done
+  [ -z "$missing" ] && break
+  i=$((i+1)); [ $i -lt $max ] || die "these files never appeared on $TAG:$missing (ASSET in release.conf must match the names your pipeline publishes: {target} {triple} {tag})"
+  sleep 15
+done
+rm -rf dist && mkdir -p dist/dl
+for a in $WANT; do
+  gh release download "$TAG" --repo "$REPO" --pattern "$a" --dir dist/dl --clobber >/dev/null
+  sum=$( (shasum -a 256 "dist/dl/$a" 2>/dev/null || sha256sum "dist/dl/$a") | cut -d' ' -f1)
+  if printf '%s\n' "$have" | grep -qxF "$a.sha256"; then   # the pipeline's own checksum must agree
+    gh release download "$TAG" --repo "$REPO" --pattern "$a.sha256" --dir dist/dl --clobber >/dev/null
+    [ "$(cut -d' ' -f1 "dist/dl/$a.sha256")" = "$sum" ] || die "$a doesn't match the release's own $a.sha256: not publishing a manifest"
+  fi
+  echo "$sum  $a" > "dist/$a.sha256"
+done
+gh release view "$TAG" --repo "$REPO" --json body -q .body > dist/notes.md 2>/dev/null || : > dist/notes.md
+sh scripts/manifest.sh "$V"
+rm -rf dist/dl
+[ $UPLOAD = 1 ] || { echo "✓ dist/latest.json (not uploaded: --no-upload)"; exit 0; }
+up="dist/latest.json"; [ -f dist/latest.json.sig ] && up="$up dist/latest.json.sig"
+printf '%s\n' "$have" | grep -qxF SHA256SUMS || up="$up dist/SHA256SUMS"
+gh release upload "$TAG" $up --repo "$REPO" --clobber
+[ $PRE = 0 ] && [ "$(live_mode)" = branch ] && live_put dist/latest.json latest.json
+sh scripts/channel.sh dist/latest.json || true
+sh scripts/notify.sh || true
+echo "✓ $TAG: latest.json published for$WANT"

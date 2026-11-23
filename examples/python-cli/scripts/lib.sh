@@ -55,10 +55,19 @@ host_target() {
 }
 
 # Release file name for a target: ASSET with {target} filled in; Windows gets .zip instead of .tar.gz.
+# Placeholders: {target} (macos-arm64…), {triple} (aarch64-apple-darwin…, as dist and most Rust tools name files),
+# {tag} (v1.2.3, for projects that put the version in file names; needs $V).
 asset_for() {
-  a=$(printf '%s' "$ASSET" | sed "s/{target}/$1/g")
-  case "$1" in windows-*) a=$(printf '%s' "$a" | sed 's/\.tar\.gz$/.zip/; s/\.tgz$/.zip/') ;; esac
+  a=$(printf '%s' "$ASSET" | sed "s/{target}/$1/g; s/{triple}/$(target_triple "$1")/g; s/{tag}/v${V:-}/g")
+  case "$1" in windows-*) a=$(printf '%s' "$a" | sed 's/\.tar\.gz$/.zip/; s/\.tgz$/.zip/; s/\.tar\.xz$/.zip/') ;; esac
   echo "$a"
+}
+target_triple() {
+  case "$1" in
+    macos-arm64) echo aarch64-apple-darwin ;; macos-x64) echo x86_64-apple-darwin ;;
+    linux-x64) echo x86_64-unknown-linux-gnu ;; linux-arm64) echo aarch64-unknown-linux-gnu ;;
+    windows-x64) echo x86_64-pc-windows-msvc ;; windows-arm64) echo aarch64-pc-windows-msvc ;; *) echo "$1" ;;
+  esac
 }
 
 # GitHub Actions runner that builds a target natively.

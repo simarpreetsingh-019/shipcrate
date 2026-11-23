@@ -324,15 +324,16 @@ esac
 #   --dry-run          print what would be written; write nothing
 #   --yes              don't ask: use defaults and skip files that already exist
 #   --force            with --yes: overwrite existing files (without --yes you are asked per file)
+#   --no-adopt         use shipcrate's release workflow even if the repo already has a release pipeline
 # Dependency-free POSIX sh. Writes only inside the target directory; never touches the network.
 
-TARGET=.; NAME=""; TYPE=""; KLANG=""; REPO=""; TAP=""; DESC=""; BUNDLE=""; TARGETS=""; DRY=0; YES=0; FORCE=0
+TARGET=.; NAME=""; TYPE=""; KLANG=""; REPO=""; TAP=""; DESC=""; BUNDLE=""; TARGETS=""; DRY=0; YES=0; FORCE=0; ADOPT_OK=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) NAME="${2:?}"; shift ;;  --type) TYPE="${2:?}"; shift ;;  --lang) KLANG="${2:?}"; shift ;;
     --repo) REPO="${2:?}"; shift ;;  --tap) TAP="${2:?}"; shift ;;    --desc) DESC="${2:?}"; shift ;;
     --bundle-id) BUNDLE="${2:?}"; shift ;;  --targets) TARGETS="${2:?}"; shift ;;
-    --dry-run|-n) DRY=1 ;; --yes|-y) YES=1 ;; --force) FORCE=1 ;;
+    --dry-run|-n) DRY=1 ;; --yes|-y) YES=1 ;; --force) FORCE=1 ;; --no-adopt) ADOPT_OK=0 ;;
     -h|--help) init_usage; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) TARGET="$1" ;;
@@ -414,9 +415,31 @@ if [ "$TYPE" = cli ]; then
   [ "$TARGETS" = any ] && ASSET=$(printf '%s' "$ASSET" | sed 's/-{target}//')
 fi
 
+# An existing release pipeline (dist, GoReleaser, or a workflow run by tags or releases): shipcrate adds to it instead
+# of replacing it. No second release workflow, no second CI, its file names and Homebrew tap stay as they are; a small
+# shipcrate-manifest workflow writes latest.json from the files it publishes.
+RELEASE_BY=shipcrate; ADOPT_NOTE=""
+if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
+  if [ -f "$TARGET/dist-workspace.toml" ] || grep -qsE '^\[(workspace|package)\.metadata\.dist\]' "$TARGET/Cargo.toml"; then
+    RELEASE_BY=dist; DCONF="$TARGET/dist-workspace.toml"; [ -f "$DCONF" ] || DCONF="$TARGET/Cargo.toml"
+    ASSET="$TOKEN-{triple}.tar.xz"; BUILD_WHERE=ci
+    DT=""; for t in macos-arm64 macos-x64 linux-x64 linux-arm64 windows-x64 windows-arm64; do
+      tr=$(. "$T/common/scripts/lib.sh" && target_triple "$t"); grep -q "\"$tr\"" "$DCONF" && DT="$DT $t"; done
+    [ -n "$DT" ] && TARGETS=${DT# }
+    if grep -qE '^[[:space:]]*tap[[:space:]]*=' "$DCONF"; then TAP=none; ADOPT_NOTE="dist manages your Homebrew tap: shipcrate leaves it alone. "; fi
+  elif ls "$TARGET"/.goreleaser.y*ml >/dev/null 2>&1; then RELEASE_BY=goreleaser; BUILD_WHERE=ci
+  else
+    for w in "$TARGET"/.github/workflows/*.yml "$TARGET"/.github/workflows/*.yaml; do
+      [ -f "$w" ] || continue; grep -q '(from shipcrate)' "$w" && continue
+      if grep -qE '^[[:space:]]*(release:|tags:)' "$w"; then RELEASE_BY="workflow:$(basename "$w")"; BUILD_WHERE=ci; break; fi
+    done
+  fi
+  [ "$RELEASE_BY" = shipcrate ] || ADOPT_NOTE="${ADOPT_NOTE}Your release pipeline ($RELEASE_BY) keeps building and publishing; shipcrate adds .github/workflows/shipcrate-manifest.yml for latest.json."
+fi
+
 # Homebrew formula url/sha256 lines per target (macOS and Linux; Homebrew doesn't do Windows).
 URLS=$(mktemp)
-fline() { a=$(printf '%s' "$ASSET" | sed "s/{target}/$2/g"); printf '%surl "https://github.com/%s/releases/download/v#{version}/%s"\n%ssha256 "%064d" # shipcrate:%s\n' "$1" "$REPO" "$a" "$1" 0 "$2"; }
+fline() { a=$(printf '%s' "$ASSET" | sed "s/{target}/$2/g; s/{triple}/$(. "$T/common/scripts/lib.sh" && target_triple "$2")/g; s/{tag}/v#{version}/g"); printf '%surl "https://github.com/%s/releases/download/v#{version}/%s"\n%ssha256 "%064d" # shipcrate:%s\n' "$1" "$REPO" "$a" "$1" 0 "$2"; }
 {
   if [ "$TARGETS" = any ]; then fline "  " any
   else
@@ -436,7 +459,7 @@ put() { printf 's|{{%s}}|%s|g\n' "$1" "$(printf '%s' "$2" | sed 's/[\\|&]/\\&/g'
 put PRODUCT "$NAME"; put TOKEN "$TOKEN"; put TYPE "$TYPE"; put LANG "$KLANG"; put REPO "$REPO"; put OWNER "$OWNER"
 put TAP_REPO "$TAP"; put TAP_FILE "$TAP_FILE"; put BINARY "$BINARY"; put BUNDLE_ID "${BUNDLE:-none}"; put ASSET "$ASSET"
 put BUILD_CMD "$BUILD_CMD"; put ARTIFACT "$ARTIFACT"; put VERSION_CMD "$VERSION_CMD"; put BUILD_WHERE "$BUILD_WHERE"
-put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; put TARGETS "$TARGETS"; put KIT_VERSION "$KIT_VERSION"
+put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; put TARGETS "$TARGETS"; put KIT_VERSION "$KIT_VERSION"; put RELEASE_BY "$RELEASE_BY"
 
 # --- File list: "template-path target-path" per line.
 LIST=$(cd "$T/common" && find . -type f | sed 's#^\./##' | sort | awk '{print "common/" $0 " " $0}')
@@ -464,9 +487,20 @@ fi
 
 case " $TARGETS " in *" windows-"*) LIST="$LIST
 cli/install.ps1 install.ps1" ;; esac
+if [ "$RELEASE_BY" != shipcrate ]; then
+  # their pipeline releases: no second release workflow; no second CI if one already runs on pushes or pull requests
+  LIST=$(printf '%s\n' "$LIST" | grep -v ' \.github/workflows/release\.yml$')
+  for w in "$TARGET"/.github/workflows/*.yml "$TARGET"/.github/workflows/*.yaml; do
+    [ -f "$w" ] && ! grep -q '(from shipcrate)' "$w" && grep -qE '^[[:space:]]*(pull_request|push):' "$w" \
+      && { LIST=$(printf '%s\n' "$LIST" | grep -v ' \.github/workflows/ci\.yml$'); break; }
+  done
+  LIST="$LIST
+adopt/shipcrate-manifest.yml .github/workflows/shipcrate-manifest.yml"
+fi
 
 say "shipcrate $KIT_VERSION → $TARGET"
 say "  $NAME ($TYPE, $KLANG) · github.com/$REPO · tap: $TAP · targets: $TARGETS"
+[ -n "$ADOPT_NOTE" ] && say "  adopting: $ADOPT_NOTE"
 [ $DRY = 1 ] && say "  dry run: nothing will be written"
 WROTE=0; SKIPPED=0
 printf '%s\n' "$LIST" | while read -r src dst; do
@@ -493,7 +527,8 @@ done
 if ! grep -qxE '/?dist/?' "$TARGET/.gitignore" 2>/dev/null; then printf 'dist/\n' >> "$TARGET/.gitignore"; say "  added dist/ to       .gitignore"; fi
 say ""
 say "Next (the same order /shipcrate:setup follows):"
-say "  1. release.conf: check BUILD_CMD, ARTIFACT and VERSION_CMD match your build."
+if [ "$RELEASE_BY" = shipcrate ]; then say "  1. release.conf: check BUILD_CMD, ARTIFACT and VERSION_CMD match your build."
+else say "  1. release.conf: ASSET must match the file names $RELEASE_BY publishes ({target} {triple} {tag}): shipcrate plan checks them."; fi
 say "  2. Wire in the update check: move the file from updater/ into your code (its top comment shows how)."
 say "  3. Signed updates (recommended): sh scripts/keygen.sh"
 say "  4. sh scripts/install-hooks.sh && sh scripts/check.sh"

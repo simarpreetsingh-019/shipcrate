@@ -275,6 +275,16 @@ async function upgrade(current, rollback = false) {
   return upgradeAt(exePath(), current, rollback, policy());
 }
 
+// The program at the top of the unpacked archive, or one folder down (dist and others pack NAME-TARGET/NAME).
+// Exactly one regular file (never a link), or null.
+function unpackedBinary(dir, file) {
+  const regular = (p) => { try { return fs.lstatSync(p).isFile(); } catch { return false; } };
+  if (regular(path.join(dir, file))) return path.join(dir, file);
+  const found = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory())
+    .map((e) => path.join(dir, e.name, file)).filter(regular);
+  return found.length === 1 ? found[0] : null;
+}
+
 async function upgradeAt(exe, current, rollback, p) {
   const dir = path.dirname(exe), file = path.basename(exe);
   const old = path.join(dir, `.${file}.old`);
@@ -298,8 +308,8 @@ async function upgradeAt(exe, current, rollback, p) {
     const archive = path.join(tmp, latest.asset.name);
     fs.writeFileSync(archive, data);
     execFileSync("tar", ["-xf", archive, "-C", tmp]); // bsdtar on macOS/Windows also reads .zip
-    const src = path.join(tmp, file);
-    if (!fs.existsSync(src) || fs.lstatSync(src).isSymbolicLink()) return "Couldn't unpack the release.";
+    const src = unpackedBinary(tmp, file);
+    if (!src) return "Couldn't unpack the release.";
     const staged = path.join(dir, `.${file}.new`);
     fs.copyFileSync(src, staged);
     fs.chmodSync(staged, 0o755);

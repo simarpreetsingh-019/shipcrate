@@ -108,6 +108,26 @@ echo "# edit" >> "$WF/.github/workflows/ci.yml"
 # doctor must not count shipcrate's own updater file as "wired into your code" (found on agourlay/dlm).
 ( cd "$WF" && git init -q 2>/dev/null; sh "$K/bin/shipcrate" doctor 2>&1 | grep -q 'update check not wired' ) && ok "doctor: a fresh project isn't 'wired' just because updater/ exists" || bad "doctor: false 'update check wired'"
 
+# init next to an existing release pipeline: add, don't replace (found on xleak with dist, terrahour, dlm).
+AD="$WORK/ad-dist"; mkdir -p "$AD"
+printf '[package]\nname = "xl"\nversion = "0.2.6"\n' > "$AD/Cargo.toml"
+printf '[dist]\ntap = "o/homebrew-tap"\ntargets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]\n' > "$AD/dist-workspace.toml"
+sh bin/shipcrate init "$AD" --yes --type cli --lang rust --repo o/xl >/dev/null
+grep -q "^RELEASE_BY='dist'" "$AD/release.conf" && grep -q "^TAP_REPO='none'" "$AD/release.conf" && grep -q "^ASSET='xl-{triple}.tar.xz'" "$AD/release.conf" \
+  && grep -q "^TARGETS='macos-arm64 linux-x64 windows-x64'" "$AD/release.conf" && [ ! -f "$AD/.github/workflows/release.yml" ] && [ -f "$AD/.github/workflows/shipcrate-manifest.yml" ] \
+  && ok "init with dist: dist's names, targets and tap; no second release workflow" || bad "init with dist: $(grep -E '^(RELEASE_BY|TAP_REPO|ASSET|TARGETS)=' "$AD/release.conf" | tr '\n' ' ')"
+( cd "$AD" && . ./release.conf && . scripts/lib.sh && [ "$(asset_for windows-x64)" = xl-x86_64-pc-windows-msvc.zip ] && [ "$(V=1.0.0; ASSET='a-{tag}-{triple}.tar.gz'; asset_for macos-arm64)" = a-v1.0.0-aarch64-apple-darwin.tar.gz ] ) \
+  && ok "ASSET: {triple} and {tag}; Windows gets .zip" || bad "asset_for placeholders wrong"
+AW="$WORK/ad-wf"; mkdir -p "$AW/.github/workflows"
+printf 'name: publish\non:\n  release:\n    types: [published]\njobs: {}\n' > "$AW/.github/workflows/publish.yml"
+printf 'name: tests\non:\n  pull_request:\njobs: {}\n' > "$AW/.github/workflows/tests.yml"
+sh bin/shipcrate init "$AW" --yes --name aw --type cli --lang python --repo o/aw >/dev/null
+grep -q "^RELEASE_BY='workflow:publish.yml'" "$AW/release.conf" && [ ! -f "$AW/.github/workflows/release.yml" ] && [ ! -f "$AW/.github/workflows/ci.yml" ] && [ -f "$AW/.github/workflows/shipcrate-manifest.yml" ] \
+  && ok "init next to a release workflow: no second release or CI workflow" || bad "init duplicated workflows: $(ls "$AW/.github/workflows" | tr '\n' ' ')"
+ANO="$WORK/ad-no"; mkdir -p "$ANO"; cp "$AD/Cargo.toml" "$AD/dist-workspace.toml" "$ANO/"
+sh bin/shipcrate init "$ANO" --yes --no-adopt --type cli --lang rust --repo o/xl >/dev/null
+grep -q "^RELEASE_BY='shipcrate'" "$ANO/release.conf" && [ -f "$ANO/.github/workflows/release.yml" ] && ok "--no-adopt keeps shipcrate's own release workflow" || bad "--no-adopt ignored"
+
 # webhook-test.sh: valid sample bodies, a valid Postman collection, and a full run against the demo receiver.
 WH="$WORK/wh"; mkdir -p "$WH"; sh bin/shipcrate init "$WH" --yes --name wh --type cli --lang python --repo e/wh >/dev/null
 okj=1; for e in release security announcement yank; do (cd "$WH" && sh scripts/webhook-test.sh --print $e) | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null || okj=0; done

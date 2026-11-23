@@ -130,10 +130,19 @@ if [ $PLAN = 1 ]; then
   row "Set ver" "$([ "${VERSION_CMD:-auto}" = auto ] && echo "auto: $V into $(ls Cargo.toml pyproject.toml package.json 2>/dev/null | tr '\n' ' ')" || echo "$VERSION_CMD")"
   for t in $TARGETS; do a=$(asset_for "$t")
     if [ "$BUILD_WHERE" = local ]; then case "$t" in any|macos|"$(host_target)") w="built here: $BUILD_CMD" ;; *) w="skipped here (not this machine's platform)" ;; esac
+    elif [ "${RELEASE_BY:-shipcrate}" != shipcrate ]; then w="built by $RELEASE_BY"
     else w="built in CI (.github/workflows/release.yml)"; fi
     row "$t" "$a + $a.sha256 · $w"
   done
   F="SHA256SUMS, latest.json"; grep -q "^PUBLIC_KEY='[A-Za-z0-9+/=]\{40,\}'" release.conf && F="$F + latest.json.sig (signed updates)"
+  if [ "${RELEASE_BY:-shipcrate}" != shipcrate ] && [ -n "$LAST_STABLE" ]; then   # ASSET must match what their pipeline publishes
+    have=$(gh release view "$LAST_STABLE" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
+    if [ -n "$have" ]; then
+      for t in $TARGETS; do n=$(V="${LAST_STABLE#v}" asset_for "$t")
+        printf '%s\n' "$have" | grep -qxF "$n" || guard "ASSET doesn't match $RELEASE_BY's file names: $LAST_STABLE has no $n (see its files: gh release view $LAST_STABLE)"; done
+    fi
+  fi
+  [ "${RELEASE_BY:-shipcrate}" = shipcrate ] || row "Built by" "$RELEASE_BY (your pipeline); shipcrate-manifest writes latest.json from its files"
   row Release "github.com/$REPO/releases/tag/v$V$([ $PRE = 1 ] && echo ' (marked pre-release)')"
   row Files "$F; CI adds an SBOM, Sigstore signatures and a provenance attestation"
   row Notes "CHANGELOG.md '## [$V]'$( [ -n "$CREDIT" ] && echo " + credit line")"
@@ -210,9 +219,11 @@ if [ "$BUILD_WHERE" = local ]; then
   sh scripts/channel.sh dist/latest.json || true
   sh scripts/notify.sh || true
 else
-  say "→ CI is building v$V on every target (.github/workflows/release.yml); waiting for the release…"
-  i=0; rm -f dist/SHA256SUMS
-  until gh release download "v$V" --repo "$REPO" --pattern SHA256SUMS --dir dist --clobber >/dev/null 2>&1; do
+  WAITF=SHA256SUMS; BY="CI is building v$V on every target (.github/workflows/release.yml)"
+  case "${RELEASE_BY:-shipcrate}" in shipcrate) ;; *) WAITF=latest.json; BY="${RELEASE_BY} is building and publishing v$V; shipcrate-manifest adds latest.json" ;; esac
+  say "→ $BY; waiting for the release…"
+  i=0; rm -f "dist/$WAITF"
+  until gh release download "v$V" --repo "$REPO" --pattern "$WAITF" --dir dist --clobber >/dev/null 2>&1; do
     i=$((i+1)); [ $i -lt 120 ] || die "the release workflow didn't publish in 30 min: check the Actions tab, then bump the tap by hand"
     sleep 15
   done

@@ -13,6 +13,25 @@ Take only the parts you want. They're independent:
 
 All settings live in `release.conf`. Point `BUILD_CMD`, `ARTIFACT` and `VERSION_CMD` at your existing build.
 
+## Already releasing with dist, GoReleaser or your own workflow?
+
+shipcrate adds to your pipeline instead of replacing it. `shipcrate init` notices dist (`dist-workspace.toml` or dist
+settings in Cargo.toml), GoReleaser, or a workflow run by tags or releases, and then:
+
+- writes **no second release workflow** (and no second CI if one already runs on pushes or pull requests);
+- keeps **your file names**: `ASSET` in `release.conf` takes `{target}` (macos-arm64), `{triple}`
+  (aarch64-apple-darwin) and `{tag}` (v1.2.0). With dist it's set for you (`NAME-{triple}.tar.xz`), with the
+  targets from dist's config; `shipcrate plan` checks the names against your last release;
+- leaves a **Homebrew tap** that dist manages alone;
+- adds `.github/workflows/shipcrate-manifest.yml`: when your release is published, it waits for those files, checks
+  them against your pipeline's own `.sha256` files, and adds `latest.json` (signed if signed updates are on) and
+  `SHA256SUMS`, updates the beta channel and calls your webhook. Then update notices, rollout, yank, required
+  updates and announcements work as usual.
+
+The updaters install from `.tar.gz`, `.tar.xz` or `.zip` with the program at the top or one folder down (how dist
+packs it). `--no-adopt` uses shipcrate's own release workflow instead. Raw binaries without an archive aren't
+supported yet.
+
 ## Your own installer, updater and release script stay yours
 
 shipcrate adds to what a project already has and never replaces it silently. `shipcrate sync` and

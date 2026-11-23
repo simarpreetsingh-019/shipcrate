@@ -118,6 +118,21 @@ test("no checks in CI", async () => {
   try { assert.strictEqual(u.checksAllowed(), false); assert.strictEqual(await u.check("0.0.1"), null); } finally { delete process.env.CI; }
 });
 
+test("upgrade: program one folder down (dist layout)", { skip: process.platform === "win32" }, async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "upd-"));
+  const exe = path.join(d, "{{BINARY}}"); fs.writeFileSync(exe, "old");
+  const rel = path.join(d, "rel"), inner = path.join(rel, "{{BINARY}}-aarch64-apple-darwin"); fs.mkdirSync(inner, { recursive: true });
+  fs.writeFileSync(path.join(inner, "{{BINARY}}"), "new"); fs.writeFileSync(path.join(inner, "README.md"), "r");
+  execFileSync("tar", ["-czf", "x.tar.gz", "{{BINARY}}-aarch64-apple-darwin"], { cwd: rel });
+  const sha = crypto.createHash("sha256").update(fs.readFileSync(path.join(rel, "x.tar.gz"))).digest("hex");
+  const m = path.join(d, "latest.json");
+  fs.writeFileSync(m, manifest(pathToFileURL(path.join(rel, "x.tar.gz")).href, sha));
+  const p = u.policy({ manifest: pathToFileURL(m).href, urlPrefix: "https://github.com/", allowFile: true });
+  assert.match(await u.upgradeAt(exe, "1.0.0", false, p), /9\.9\.9/);
+  assert.strictEqual(fs.readFileSync(exe, "utf8"), "new");
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
 test("upgrade: tampered refused, good swapped, rollback", { skip: process.platform === "win32" }, async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "upd-"));
   const exe = path.join(d, "{{BINARY}}");
