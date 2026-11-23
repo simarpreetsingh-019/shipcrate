@@ -9,7 +9,7 @@ set -eu
 cd "$(dirname "$0")/.."
 . ./release.conf; . scripts/lib.sh
 TAG="${1:?usage: adopt-manifest.sh <tag> [--no-upload]}"; UPLOAD=1; [ "${2:-}" = --no-upload ] && UPLOAD=0
-V="${TAG#"${TAG_PREFIX:-v}"}"; export V   # srgn-v0.14.4 with TAG_PREFIX=srgn-v → 0.14.4
+V="${TAG#"${TAG_PREFIX-v}"}"; export V   # srgn-v0.14.4 with TAG_PREFIX=srgn-v → 0.14.4
 die() { echo "✗ $*"; exit 1; }
 PRE=0; case "$V" in *-*) PRE=1 ;; esac
 WANT=""; [ "$ASSET" = none ] || for t in $TARGETS; do WANT="$WANT $(asset_for "$t")"; done   # none: notices only (npm, PyPI…)

@@ -111,7 +111,7 @@ sandbox() {
 }
 # (only when this machine is one of the release's platforms)
 if [ $OURS = 1 ] && [ "$ASSET" != none ] && [ "$TYPE" = cli ] && { [ "$T" = "$(host_target)" ] || [ "$T" = any ]; } && [ "${T#windows}" = "$T" ]; then
-  sed "s#https://github.com/$REPO/releases/download/${TAG_PREFIX:-v}9.9.9/#file://$W/p/dist/#" dist/latest.json > dist/local.json
+  sed "s#https://github.com/$REPO/releases/download/${TAG_PREFIX-v}9.9.9/#file://$W/p/dist/#" dist/latest.json > dist/local.json
   sandbox env MANIFEST_URL="file://$W/p/dist/local.json" INSTALL_DIR="$W/bin" sh install.sh >/dev/null || fail "install.sh failed on a good release"
   [ "$("$W/bin/$BINARY")" = test-9.9.9 ] || fail "installed binary doesn't run"
   echo tampered >> "dist/$A"

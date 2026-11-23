@@ -10,7 +10,7 @@ set -eu
 cd "$(dirname "$0")/.."
 . scripts/lib.sh
 MODE="${1:-show}"
-TAG_PREFIX=$(sed -n "s/^TAG_PREFIX='\([^']*\)'.*/\1/p" release.conf 2>/dev/null); TAG_PREFIX=${TAG_PREFIX:-v}
+TAG_PREFIX=$(grep -q "^TAG_PREFIX=" release.conf 2>/dev/null && sed -n "s/^TAG_PREFIX='\([^']*\)'.*/\1/p" release.conf || echo v)   # older release.conf: "v"
 LAST=$(release_tags stable | head -1)   # skips v1, channel, betas
 BASE=$(tag_version "$LAST"); [ -n "$BASE" ] || BASE=0.0.0
 RANGE="${LAST:+$LAST..}HEAD"

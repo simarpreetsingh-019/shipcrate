@@ -80,7 +80,7 @@ asset_for() {
   case "$os" in macos) goos=darwin; Goos=Darwin ;; linux) goos=linux; Goos=Linux ;; windows) goos=windows; Goos=Windows ;; *) goos=$os; Goos=$os ;; esac
   case "$ar" in x64) uarch=x86_64; goarch=amd64 ;; *) uarch=$ar; goarch=$ar ;; esac
   src=$ASSET; case "$1" in windows-*) [ -n "${ASSET_WINDOWS:-}" ] && src=$ASSET_WINDOWS ;; esac
-  a=$(printf '%s' "$src" | sed "s/{target}/$1/g; s/{triple}/$(target_triple "$1")/g; s/{tag}/${TAG_PREFIX:-v}${V:-}/g; s/{version}/${V:-}/g; s/{os}/$os/g; s/{arch}/$ar/g; s/{uarch}/$uarch/g; s/{goos}/$goos/g; s/{Goos}/$Goos/g; s/{goarch}/$goarch/g")
+  a=$(printf '%s' "$src" | sed "s/{target}/$1/g; s/{triple}/$(target_triple "$1")/g; s/{tag}/${TAG_PREFIX-v}${V:-}/g; s/{version}/${V:-}/g; s/{os}/$os/g; s/{arch}/$ar/g; s/{uarch}/$uarch/g; s/{goos}/$goos/g; s/{Goos}/$Goos/g; s/{goarch}/$goarch/g")
   case "$1" in windows-*) [ -n "${ASSET_WINDOWS:-}" ] || \
     case "$a" in *.tar.gz|*.tgz|*.tar.xz) a=$(printf '%s' "$a" | sed 's/\.tar\.gz$/.zip/; s/\.tgz$/.zip/; s/\.tar\.xz$/.zip/') ;;
       *.zip|*.exe) ;; *) a="$a.exe" ;; esac ;;
@@ -90,10 +90,10 @@ asset_for() {
 # Release tags: TAG_PREFIX + version ("v1.2.0", or "srgn-v0.14.4" when a tool prefixes the package name).
 #   release_tags [stable]   this project's release tags, newest first (stable: no pre-releases)
 release_tags() {
-  tp="${TAG_PREFIX:-v}"; tre=$(printf '%s' "$tp" | sed 's/[.[\*^$/]/\\&/g')
+  tp="${TAG_PREFIX-v}"; tre=$(printf '%s' "$tp" | sed 's/[.[\*^$/]/\\&/g')
   git tag -l "${tp}[0-9]*" --sort=-v:refname 2>/dev/null | grep -E "^${tre}[0-9]+\.[0-9]+\.[0-9]+$([ "${1:-}" = stable ] || echo '(-[0-9A-Za-z.-]+)?')\$" || true
 }
-tag_version() { printf '%s' "${1#"${TAG_PREFIX:-v}"}"; }   # srgn-v0.14.4 → 0.14.4
+tag_version() { printf '%s' "${1#"${TAG_PREFIX-v}"}"; }   # srgn-v0.14.4 → 0.14.4
 
 # Is this release file the program itself (no archive)?
 is_raw_asset() { case "$1" in *.tar.gz|*.tgz|*.tar.xz|*.zip) return 1 ;; *) return 0 ;; esac; }

@@ -12,7 +12,7 @@ IMMUTABLE_RELEASES="${_IR:-${IMMUTABLE_RELEASES:-auto}}"
 MIN_VERSION="${_MV:-${MIN_VERSION:-}}"
 V="${1:?usage: manifest.sh <version> [--security]}"; SEC=false; [ "${2:-}" = --security ] && SEC=true
 grep -qi '\[security\]' dist/notes.md 2>/dev/null && SEC=true
-TG="${TAG_PREFIX:-v}$V"   # the git tag (TAG_PREFIX: "v", or e.g. "srgn-v" for tools that prefix the package name)
+TG="${TAG_PREFIX-v}$V"   # the git tag (TAG_PREFIX: "v", or e.g. "srgn-v" for tools that prefix the package name)
 BASE="https://github.com/$REPO/releases/download/$TG"
 {
   printf '{\n  "schema": 1,\n  "name": %s,\n  "version": "%s",\n  "tag": "%s",\n' "$(printf '%s' "$PRODUCT" | json_string)" "$V" "$TG"

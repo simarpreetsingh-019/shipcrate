@@ -10,7 +10,7 @@ V="${1:?usage: tap.sh <version>}"; V="${V#v}"
 case "$V" in *-*) echo "• $V is a pre-release: Homebrew stays on the stable version"; exit 0 ;; esac
 gh repo view "$TAP_REPO" >/dev/null 2>&1 || { echo "• Tap $TAP_REPO doesn't exist. Ask the owner, create it (gh repo create $TAP_REPO --public), copy packaging/homebrew/$(basename "$TAP_FILE") to $TAP_FILE, then rerun."; exit 0; }
 W=$(mktemp -d); trap 'rm -rf "${W:?}"' EXIT
-gh release download "${TAG_PREFIX:-v}$V" --repo "$REPO" --pattern SHA256SUMS --dir "$W" || { echo "✗ v$V has no SHA256SUMS"; exit 1; }
+gh release download "${TAG_PREFIX-v}$V" --repo "$REPO" --pattern SHA256SUMS --dir "$W" || { echo "✗ v$V has no SHA256SUMS"; exit 1; }
 gh repo clone "$TAP_REPO" "$W/tap" -- -q
 F="$W/tap/$TAP_FILE"
 if [ ! -f "$F" ]; then mkdir -p "$(dirname "$F")"; cp "packaging/homebrew/$(basename "$TAP_FILE")" "$F"; git -C "$W/tap" add "$TAP_FILE"; fi

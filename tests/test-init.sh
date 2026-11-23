@@ -221,6 +221,19 @@ out=$(sh bin/shipcrate init "$SP" --yes --name App --type app --lang swift --rep
 OR="$WORK/own-release"; mkdir -p "$OR/scripts"; printf '#!/bin/sh\ntouch "%s/OWN-RELEASE-RAN"\n' "$WORK" > "$OR/scripts/release.sh"
 sh bin/shipcrate init "$OR" --yes --name orr --type cli --lang python --repo o/orr --tap none >/dev/null
 ( cd "$OR" && git init -q && sh "$K/bin/shipcrate" plan 1.0.0 >/dev/null 2>&1 ); [ ! -e "$WORK/OWN-RELEASE-RAN" ] && ok "shipcrate never runs a project's own scripts/release.sh" || bad "shipcrate ran the project's own release.sh!"
+# Tags without any prefix (blacknon/hwatch: 0.4.2)
+NP="$WORK/noprefix"; mkdir -p "$NP"; printf '[package]\nname = "np"\nversion = "0.4.2"\n' > "$NP/Cargo.toml"
+( cd "$NP" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: a" && git tag 0.4.2 && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: b" )
+sh bin/shipcrate init "$NP" --yes --type cli --lang rust --repo o/np --tap none >/dev/null
+grep -q "^TAG_PREFIX=''" "$NP/release.conf" && ( cd "$NP" && [ "$(sh scripts/changelog.sh --version 2>/dev/null)" = 0.4.3 ] ) \
+  && ok "tags without a prefix (0.4.2): TAG_PREFIX='' and the next version is 0.4.3" || bad "no-prefix tags: $(grep '^TAG_PREFIX' "$NP/release.conf") next=$(cd "$NP" && sh scripts/changelog.sh --version 2>&1 | tail -1)"
+# A release workflow started by hand (hwatch, apify-cli): found by what it does, not by its trigger
+MD="$WORK/manual"; mkdir -p "$MD/.github/workflows"; printf '[package]\nname = "md"\nversion = "1.0.0"\n' > "$MD/Cargo.toml"
+printf 'on:\n  workflow_dispatch:\njobs:\n  r:\n    steps:\n      - run: cargo publish\n' > "$MD/.github/workflows/publish-crates.yml"
+printf 'on:\n  workflow_dispatch:\njobs:\n  r:\n    steps:\n      - uses: softprops/action-gh-release@0000000000000000000000000000000000000000\n' > "$MD/.github/workflows/release.yml"
+sh bin/shipcrate init "$MD" --yes --type cli --lang rust --repo o/md --tap none >/dev/null
+grep -q "^RELEASE_BY='workflow:release.yml'" "$MD/.github/../release.conf" 2>/dev/null || grep -q "^RELEASE_BY='workflow:release.yml'" "$MD/release.conf" \
+  && ok "hand-started release workflow detected (the one making GitHub releases wins over a package publisher)" || bad "manual release workflow: $(grep '^RELEASE_BY' "$MD/release.conf")"
 ANO="$WORK/ad-no"; mkdir -p "$ANO"; cp "$AD/Cargo.toml" "$AD/dist-workspace.toml" "$ANO/"
 sh bin/shipcrate init "$ANO" --yes --no-adopt --type cli --lang rust --repo o/xl >/dev/null
 grep -q "^RELEASE_BY='shipcrate'" "$ANO/release.conf" && [ -f "$ANO/.github/workflows/release.yml" ] && ok "--no-adopt keeps shipcrate's own release workflow" || bad "--no-adopt ignored"

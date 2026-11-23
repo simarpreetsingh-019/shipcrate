@@ -469,10 +469,16 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
     grep -A3 'format_overrides' "$GR" | grep -q 'goos: *windows' && grep -A4 'format_overrides' "$GR" | grep -qE 'zip' || ASSET_WINDOWS=$ASSET
     if grep -qE '^(brews|homebrew_casks):' "$GR"; then TAP=none; ADOPT_NOTE="${ADOPT_NOTE}GoReleaser manages your Homebrew tap: shipcrate leaves it alone. "; fi
   else
-    for w in "$TARGET"/.github/workflows/*.yml "$TARGET"/.github/workflows/*.yaml; do
-      [ -f "$w" ] || continue; grep -q '(from shipcrate)' "$w" && continue
-      if grep -qE '^[[:space:]]*(release:|tags:)' "$w"; then RELEASE_BY="workflow:$(basename "$w")"; BUILD_WHERE=ci
-        break; fi
+    # a release pipeline: started by a tag or a release, or (often started by hand: hwatch, apify-cli) one that
+    # creates GitHub releases or publishes packages
+    MAKES_GH='gh release (create|upload)|softprops/action-gh-release|ncipollo/release-action|goreleaser/goreleaser-action|taiki-e/upload-rust-binary-action|upload-release-asset'
+    MAKES_PKG='(npm|pnpm|yarn) publish|cargo publish|pypa/gh-action-pypi-publish|twine upload'
+    for pass in trigger gh pkg; do
+      for w in "$TARGET"/.github/workflows/*.yml "$TARGET"/.github/workflows/*.yaml; do
+        [ -f "$w" ] || continue; grep -q '(from shipcrate)' "$w" && continue
+        if { [ $pass = trigger ] && awk '/^on:/{f=1;next} f && /^[^ #]/{exit} f' "$w" | grep -qE '^[[:space:]]+(release|tags):'; } \
+           || { [ $pass = gh ] && grep -qE "$MAKES_GH" "$w"; } || { [ $pass = pkg ] && grep -qE "$MAKES_PKG" "$w"; }; then RELEASE_BY="workflow:$(basename "$w")"; BUILD_WHERE=ci; break 2; fi
+      done
     done
   fi
   # published to a package registry only (npm, PyPI) in any workflow, and no files attached to releases:
@@ -529,7 +535,9 @@ put NPM_PACKAGE "$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && m
 # tag prefix: what the project's own release tags look like (srgn-v0.14.4 → "srgn-v"); "v" by default
 TAG_PREFIX=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '[0-9]+\.[0-9]+\.[0-9]+' | head -20 \
   | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+.*$//' | sort | uniq -c | sort -rn | awk 'NR==1 {print $2}')
-case "$TAG_PREFIX" in ""|v) TAG_PREFIX=v ;; *[!A-Za-z0-9._/-]*) TAG_PREFIX=v ;; esac
+# no version tags yet → "v"; tags without any prefix (hwatch: 0.4.2) → ""
+if ! git -C "$TARGET" tag -l 2>/dev/null | grep -qE '[0-9]+\.[0-9]+\.[0-9]+'; then TAG_PREFIX=v; fi
+case "$TAG_PREFIX" in *[!A-Za-z0-9._/-]*) TAG_PREFIX=v ;; esac
 put TAG_PREFIX "$TAG_PREFIX"
 put TARGETS "$TARGETS"; put KIT_VERSION "$KIT_VERSION"; put RELEASE_BY "$RELEASE_BY"; put ASSET_WINDOWS "${ASSET_WINDOWS:-}"
 
@@ -635,7 +643,10 @@ case "$KLANG" in
   go)     W1='move updater/update.go to internal/update/, then: update.Notify(version)' ;;
   swift)  W1='add updater/Updater.swift to your target, then UpdateButton(updater: Updater.shared) in your UI' ;;
 esac
+OWNCHECK=$(grep -rlsE 'releases/latest|latest\.json|self_update|selfupdate|axoupdater' --include='*.rs' --include='*.go' --include='*.py' --include='*.js' --include='*.ts' "$TARGET" 2>/dev/null \
+  | grep -vE '/(updater|tests/shipcrate|node_modules|target|dist|scripts)/' | head -1 | sed "s#^$TARGET/##")
 if [ "${SPARKLE:-0}" = 1 ]; then say "  2. Nothing to wire: Sparkle already updates your app (shipcrate adds no second updater)."
+elif [ -n "$OWNCHECK" ]; then say "  2. You already check for updates ($OWNCHECK): keep it, or switch to updater/ for rollout, yank and required updates (don't run both)."
 else say "  2. Wire in the update check (one line), e.g. $W1"; fi
 say "  3. Signed updates (recommended): shipcrate keygen"
 say "  4. sh scripts/install-hooks.sh && shipcrate doctor"
