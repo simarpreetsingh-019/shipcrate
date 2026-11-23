@@ -32,7 +32,9 @@ if [ "$TYPE" = cli ]; then
   case "$A" in
     *.zip) if command -v zip >/dev/null; then (cd stage && zip -q "../dist/$A" "$BINARY")
            else powershell -NoProfile -Command "Compress-Archive -Path 'stage/$BINARY' -DestinationPath 'dist/$A'"; fi ;;
-    *) tar -czf "dist/$A" -C stage "$BINARY" ;;
+    *.tar.gz|*.tgz) tar -czf "dist/$A" -C stage "$BINARY" ;;
+    *.tar.xz) tar -cJf "dist/$A" -C stage "$BINARY" ;;
+    *) cp "stage/$BINARY" "dist/$A" ;;   # raw: the program itself
   esac
 else
   mkdir -p "stage/x.app" && echo fake > "stage/x.app/f" && (cd stage && zip -qr "../dist/$A" x.app)
@@ -109,7 +111,7 @@ sandbox() {
 }
 # (only when this machine is one of the release's platforms)
 if [ $OURS = 1 ] && [ "$ASSET" != none ] && [ "$TYPE" = cli ] && { [ "$T" = "$(host_target)" ] || [ "$T" = any ]; } && [ "${T#windows}" = "$T" ]; then
-  sed "s#https://github.com/$REPO/releases/download/v9.9.9/#file://$W/p/dist/#" dist/latest.json > dist/local.json
+  sed "s#https://github.com/$REPO/releases/download/${TAG_PREFIX:-v}9.9.9/#file://$W/p/dist/#" dist/latest.json > dist/local.json
   sandbox env MANIFEST_URL="file://$W/p/dist/local.json" INSTALL_DIR="$W/bin" sh install.sh >/dev/null || fail "install.sh failed on a good release"
   [ "$("$W/bin/$BINARY")" = test-9.9.9 ] || fail "installed binary doesn't run"
   echo tampered >> "dist/$A"
@@ -152,6 +154,7 @@ fi
 
 # changelog.sh: version and section from conventional commits, in a throwaway git repo
 G="$W/g"; mkdir -p "$G" && cp -R "$ROOT/scripts" "$ROOT/release.conf" "$G/" && cd "$G"
+sed "s/^TAG_PREFIX=.*/TAG_PREFIX='v'/" release.conf > release.conf.tmp && mv release.conf.tmp release.conf   # this test uses v1.2.3 tags
 git init -q && git config user.email t@example.invalid && git config user.name t && git config commit.gpgsign false
 printf '# Changelog\n\n## [1.2.3] - 2026-01-01\n- old\n' > CHANGELOG.md
 git add -A && git commit -qm "chore: init" --no-verify
@@ -187,7 +190,8 @@ git tag -d v2.0.0 v2.1.0-beta.1 v2.1.0-beta.2 v1.9.9-beta.1 >/dev/null   # the t
 # release.sh: one release at a time (a second one is refused while the first runs)
 printf '%s %s %s\n' "$$" "$(hostname 2>/dev/null || echo here)" "9.9.9" > "$(git rev-parse --git-dir)/shipcrate-release.lock"
 OUT=$(sh scripts/release.sh 9.9.10 --yes 2>&1 || true)
-printf '%s' "$OUT" | grep -q 'another release' || fail "release.sh didn't refuse a second release at the same time"
+# (with a release bot, release.sh refuses even earlier: the bot makes the releases)
+printf '%s' "$OUT" | grep -qE "another release|creates this project's releases" || fail "release.sh didn't refuse a second release at the same time"
 rm -f "$(git rev-parse --git-dir)/shipcrate-release.lock"
 # Safety rules: when shipcrate's code changed since the last stable, a stable release needs a beta first,
 # a passing update-path test, and gets a timed rollout

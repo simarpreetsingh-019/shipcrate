@@ -70,9 +70,9 @@ echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || die "versio
 command -v gh >/dev/null || guard "install the GitHub CLI (brew install gh / winget install GitHub.cli) and run gh auth login"
 gh auth status >/dev/null 2>&1 || guard "gh isn't signed in: run gh auth login"
 git rev-parse -q --verify "refs/tags/v$V" >/dev/null && die "tag v$V already exists"
-LAST=$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' | while read -r t; do echo "$t"; done | {
+LAST=$(release_tags | while read -r t; do echo "$t"; done | {
   best=""; while read -r t; do if [ -z "$best" ] || ver_gt "$t" "$best"; then best=$t; fi; done; echo "$best"; })   # skips moving tags like v1
-if [ -n "$LAST" ] && ! ver_gt "$V" "${LAST#v}"; then die "$V isn't newer than the last release ($LAST)"; fi
+if [ -n "$LAST" ] && ! ver_gt "$V" "$(tag_version "$LAST")"; then die "$V isn't newer than the last release ($LAST)"; fi
 DECL=$(declared_version || true)
 [ -n "$DECL" ] && ver_gt "$DECL" "$V" && guard "$V is older than the version the project declares ($DECL): users would be offered a downgrade"
 [ -z "$(git status --porcelain)" ] || guard "commit or stash your changes first"
@@ -87,7 +87,7 @@ if [ "${ALLOW_NO_CI:-}" != 1 ]; then
 fi
 
 # --- Safety rules for releases that change shipcrate's code or the updater
-LAST_STABLE=$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)
+LAST_STABLE=$(release_tags stable | head -1)
 SC=""
 if [ -n "$LAST_STABLE" ]; then
   MARKED=$(grep -rls 'shipcrate:public-key' --include='*.rs' --include='*.py' --include='*.js' --include='*.ts' --include='*.swift' . 2>/dev/null | grep -v node_modules | sed 's#^\./##' || true)
@@ -123,7 +123,7 @@ fi
 if [ -n "$LAST_STABLE" ] && [ $RENAMED = 0 ] && [ "${RELEASE_BY:-shipcrate}" = shipcrate ] && command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
   WANT=""; for t in $TARGETS; do a=$(asset_for "$t"); WANT="$WANT $a $a.sha256"; done
   for n in $(gh release view "$LAST_STABLE" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null); do
-    case "$n" in *"${LAST_STABLE#v}"*) continue ;; esac   # a name with the version in it changes every release: nothing depends on it
+    case "$n" in *"$(tag_version "$LAST_STABLE")"*) continue ;; esac   # a name with the version in it changes every release: nothing depends on it
     case "$n" in *.tar.gz|*.tgz|*.zip|*.tar.gz.sha256|*.zip.sha256|*.tgz.sha256) case " $WANT " in *" $n "*) ;; *) guard "$LAST_STABLE had $n, but this release won't: older copies would break (--allow-renamed-assets if you really mean it)" ;; esac ;; esac
   done
 fi
@@ -146,7 +146,7 @@ if [ $PLAN = 1 ]; then
   if [ "${RELEASE_BY:-shipcrate}" != shipcrate ] && [ -n "$LAST_STABLE" ] && [ "$ASSET" != none ]; then   # ASSET must match what their pipeline publishes
     have=$(gh release view "$LAST_STABLE" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
     if [ -n "$have" ]; then
-      for t in $TARGETS; do n=$(V="${LAST_STABLE#v}" asset_for "$t")
+      for t in $TARGETS; do n=$(V="$(tag_version "$LAST_STABLE")" asset_for "$t")
         printf '%s\n' "$have" | grep -qxF "$n" || guard "ASSET doesn't match $RELEASE_BY's file names: $LAST_STABLE has no $n (see its files: gh release view $LAST_STABLE)"; done
     fi
   fi
