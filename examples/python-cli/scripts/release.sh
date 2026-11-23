@@ -134,13 +134,13 @@ if [ $PLAN = 1 ]; then
   row Version "$V${LAST:+ (last release $LAST)}${NOTES:+ · extra notes given}"
   if [ $TRUST_CI = 1 ] && [ "${CI:-}" = success ]; then row Gate "skipped: CI passed on $(git rev-parse --short HEAD) (--trust-ci)"
   else row Gate "sh scripts/check.sh --release$([ "${CI:-}" = success ] && echo '  (CI passed: --trust-ci would skip it)')"; fi
-  row "Set ver" "$([ "${VERSION_CMD:-auto}" = auto ] && echo "auto: $V into $(ls Cargo.toml pyproject.toml package.json 2>/dev/null | tr '\n' ' ')" || echo "$VERSION_CMD")"
+  row "Set ver" "$([ "${VERSION_CMD:-auto}" = : ] && echo "from the tag at build time (nothing to write)" || [ "${VERSION_CMD:-auto}" = auto ] && echo "auto: $V into $(ls Cargo.toml pyproject.toml package.json 2>/dev/null | tr '\n' ' ')" || echo "$VERSION_CMD")"
   [ "$ASSET" = none ] && row Downloads "none on the release (installs come from your package registry): latest.json carries update notices only"
   [ "$ASSET" = none ] || for t in $TARGETS; do a=$(asset_for "$t")
     if [ "$BUILD_WHERE" = local ]; then case "$t" in any|macos|"$(host_target)") w="built here: $BUILD_CMD" ;; *) w="skipped here (not this machine's platform)" ;; esac
     elif [ "${RELEASE_BY:-shipcrate}" != shipcrate ]; then w="built by $RELEASE_BY"
     else w="built in CI (.github/workflows/release.yml)"; fi
-    row "$t" "$a + $a.sha256 · $w"
+    if [ "${RELEASE_BY:-shipcrate}" = shipcrate ]; then row "$t" "$a + $a.sha256 · $w"; else row "$t" "$a · $w"; fi
   done
   F="SHA256SUMS, latest.json"; grep -q "^PUBLIC_KEY='[A-Za-z0-9+/=]\{40,\}'" release.conf && F="$F + latest.json.sig (signed updates)"
   if [ "${RELEASE_BY:-shipcrate}" != shipcrate ] && [ -n "$LAST_STABLE" ] && [ "$ASSET" != none ]; then   # ASSET must match what their pipeline publishes
@@ -152,7 +152,8 @@ if [ $PLAN = 1 ]; then
   fi
   [ "${RELEASE_BY:-shipcrate}" = shipcrate ] || row "Built by" "$RELEASE_BY (your pipeline); shipcrate-manifest writes latest.json from its files"
   row Release "github.com/$REPO/releases/tag/v$V$([ $PRE = 1 ] && echo ' (marked pre-release)')"
-  row Files "$F; CI adds an SBOM, Sigstore signatures and a provenance attestation"
+  if [ "${RELEASE_BY:-shipcrate}" = shipcrate ]; then row Files "$F; CI adds an SBOM, Sigstore signatures and a provenance attestation"
+  else row Files "your pipeline's files as they are; shipcrate-manifest adds latest.json$(grep -q "^PUBLIC_KEY='[A-Za-z0-9+/=]\{40,\}'" release.conf && echo ' (+ .sig)') and SHA256SUMS if there's no checksum list"; fi
   row Notes "CHANGELOG.md '## [$V]'$( [ -n "$CREDIT" ] && echo " + credit line")"
   if [ $PRE = 1 ]; then RO="beta channel only (stable users and Homebrew stay put)"
   elif [ -n "$ROLLOUT_DAYS" ]; then RO="$ROLLOUT% → 100% over $ROLLOUT_DAYS days, on each client by itself"
