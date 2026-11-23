@@ -59,6 +59,8 @@ struct Announcement: Equatable {
 
 final class Updater: ObservableObject {
     static let shared = Updater()
+    /// Brand the update button and banner (see UpdaterTheme).
+    static var theme = UpdaterTheme()
     static let repo = "{{REPO}}"
     static let bundleID = "{{BUNDLE_ID}}"
     static let asset = "{{ASSET}}"
@@ -367,16 +369,40 @@ final class Updater: ObservableObject {
 }
 
 /// The orange "Update" pill (red for security releases). Shows nothing when you're up to date.
+/// Your brand on the update UI: colors, shape, icons and wording. Set it once at startup:
+///   Updater.theme = UpdaterTheme(accent: .blue, cornerRadius: 6, updateLabel: "New version")
+/// Security, required and pulled-version notices keep `urgent` (red by default) so they always stand out.
+struct UpdaterTheme {
+    var accent: Color = .orange            // the normal "Update" button
+    var urgent: Color = .red               // security update, update required, version pulled
+    var text: Color = .white
+    var cornerRadius: CGFloat? = nil        // nil = capsule
+    var font: Font = .caption.weight(.semibold)
+    var icon = "arrow.down.circle.fill"
+    var urgentIcon = "exclamationmark.shield.fill"
+    var updateLabel = "Update"
+    var securityLabel = "Security update"
+    var requiredLabel = "Update required"
+    var yankedLabel = "Switch version"
+    var bannerBackground: Color = Color.primary.opacity(0.06)
+}
+
 struct UpdateButton: View {
     @ObservedObject var updater: Updater
+    var theme: UpdaterTheme = Updater.theme
     var body: some View {
         if let r = updater.available {
+            let urgent = r.isSecurity || r.replacesYanked || r.required
             Button(action: { updater.promptInstall() }) {
-                Label(r.replacesYanked ? "Switch version" : r.required ? "Update required" : r.isSecurity ? "Security update" : "Update", systemImage: r.isSecurity ? "exclamationmark.shield.fill" : "arrow.down.circle.fill")
-                    .font(.caption.weight(.semibold))
+                Label(r.replacesYanked ? theme.yankedLabel : r.required ? theme.requiredLabel : r.isSecurity ? theme.securityLabel : theme.updateLabel,
+                      systemImage: urgent ? theme.urgentIcon : theme.icon)
+                    .font(theme.font)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Capsule().fill(r.isSecurity || r.replacesYanked || r.required ? Color.red : Color.orange))
-                    .foregroundColor(.white)
+                    .background(Group {
+                        if let radius = theme.cornerRadius { RoundedRectangle(cornerRadius: radius).fill(urgent ? theme.urgent : theme.accent) }
+                        else { Capsule().fill(urgent ? theme.urgent : theme.accent) }
+                    })
+                    .foregroundColor(theme.text)
             }
             .buttonStyle(.plain)
             .help("\(r.version) is available — you have \(updater.current)")
@@ -389,11 +415,12 @@ struct UpdateButton: View {
 /// A dismissible banner for publisher announcements (scripts/announce.sh).
 struct AnnouncementBanner: View {
     @ObservedObject var updater: Updater
+    var theme: UpdaterTheme = Updater.theme
     var body: some View {
         if let a = updater.announcement {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: a.level == "info" ? "info.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundColor(a.level == "security" ? .red : a.level == "warning" ? .orange : .accentColor)
+                    .foregroundColor(a.level == "security" ? theme.urgent : a.level == "warning" ? theme.accent : .accentColor)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(a.message).font(.caption)
                     if let u = a.url { Link("Learn more", destination: u).font(.caption.weight(.semibold)) }
@@ -402,7 +429,7 @@ struct AnnouncementBanner: View {
                 Button { updater.announcement = nil } label: { Image(systemName: "xmark").font(.caption2) }.buttonStyle(.plain)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.06)))
+            .background(RoundedRectangle(cornerRadius: theme.cornerRadius ?? 10).fill(theme.bannerBackground))
         }
     }
 }

@@ -24,7 +24,7 @@ Ideas from GoReleaser, dist (cargo-dist), Sparkle, Velopack, the Tauri updater a
 - [ ] **Delta updates for big apps** (Sparkle, Velopack): download only what changed.
 - [x] **Immutable releases compatibility** (GitHub immutable releases, GoReleaser v2.16): keep editable data
       (rollout, announcements, yanks) in the `channel` release, so release files are never re-uploaded.
-- [ ] **Brand theming** for the update UI: Swift `UpdaterTheme` (colors, radius, icons, wording) and a CLI message
+- [x] **Brand theming** for the update UI: Swift `UpdaterTheme` (colors, radius, icons, wording) and a CLI message
       template with an optional color that respects `NO_COLOR`.
 - [x] **Config from the project's own manifest** (dist reads `[workspace.metadata.dist]`): take name, version,
       description and targets from Cargo.toml, package.json or pyproject.toml, so release.conf only holds what

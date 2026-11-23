@@ -27,6 +27,11 @@ OPT_OUT = "HELLO_PY_NO_UPDATE_CHECK"
 MANIFEST_ENV = "HELLO_PY_UPDATE_MANIFEST"
 CHANNEL_ENV = "HELLO_PY_CHANNEL"
 TOKEN = "hello-py"  # User-Agent and cache folder name
+# Your brand on the notice (optional). The template is used for normal updates; security, required and pulled-version
+# notices keep fixed wording. Placeholders: {binary} {version} {current} {command} {page}.
+NOTICE_TEMPLATE = ""  # e.g. "✨ {binary} {version} is out (you have {current}) · run {command}"
+NOTICE_COLOR = ""     # "" | red | green | yellow | blue | magenta | cyan (off with NO_COLOR or without a terminal)
+_COLORS = {"red": 31, "green": 32, "yellow": 33, "blue": 34, "magenta": 35, "cyan": 36}
 DAY = 86400
 
 
@@ -397,13 +402,40 @@ def notice_line(latest, current):
     if latest["security"]:
         return (f"⚠️  SECURITY UPDATE: {BINARY} {latest['version']} fixes a security issue (you have {current}). "
                 f"Run `{_how()}` · {latest['page']}")
+    if NOTICE_TEMPLATE:
+        return fill_template(NOTICE_TEMPLATE, latest, current)
     return f"{BINARY} {latest['version']} is available (you have {current}) · `{_how()}` · what's new: {latest['page']}"
+
+
+def fill_template(t, latest, current):
+    import re as _re
+    v = {"binary": BINARY, "version": latest["version"], "current": str(current), "command": f"`{_how()}`", "page": latest["page"]}
+    return clean(_re.sub(r"\{(binary|version|current|command|page)\}", lambda m: v[m.group(1)], str(t)), 400)
+
+
+def paint(text, urgent=False):
+    c = _COLORS["red"] if urgent else _COLORS.get(NOTICE_COLOR)
+    if not c or os.environ.get("NO_COLOR") or not sys.stderr.isatty():
+        return text
+    return f"\x1b[{c}m{text}\x1b[0m"
+
+
+def theme(template=None, color=None):
+    """Or edit NOTICE_TEMPLATE / NOTICE_COLOR above."""
+    global NOTICE_TEMPLATE, NOTICE_COLOR
+    if template is not None:
+        NOTICE_TEMPLATE = str(template)
+    if color is not None:
+        if color and color not in _COLORS:
+            raise ValueError("theme: color must be one of " + ", ".join(_COLORS))
+        NOTICE_COLOR = color
 
 
 def notify(current):
     latest = check(current)
     if latest:
-        print("\n" + notice_line(latest, current), file=sys.stderr)
+        urgent = latest["security"] or is_required(latest, current) or is_yanked(latest, current)
+        print("\n" + paint(notice_line(latest, current), urgent), file=sys.stderr)
     a = announcement(current)
     if a:
         print(announcement_line(a), file=sys.stderr)

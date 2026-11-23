@@ -43,6 +43,9 @@ expect(Updater.liveURL(liveOK) != nil, "immutable releases: follows this repo's 
 for bad in ["https://evil.example/latest.json", "https://raw.githubusercontent.com/\(Updater.repo)/main/latest.json", "https://raw.githubusercontent.com/\(Updater.repo)/shipcrate-channel/../x"] {
     expect(Updater.liveURL(try! JSONSerialization.data(withJSONObject: ["live": bad])) == nil, "refuses live pointer \(bad)")
 }
+Updater.theme = UpdaterTheme(accent: .blue, cornerRadius: 6, updateLabel: "New version")
+expect(Updater.theme.updateLabel == "New version" && Updater.theme.urgent == .red, "theme: custom label and accent, urgent stays red")
+Updater.theme = UpdaterTheme()
 let t0 = ISO8601DateFormatter().date(from: "2026-11-20T00:00:00Z")!
 let timed: [String: Any] = ["published": "2026-11-20T00:00:00Z", "rollout_days": 4]
 expect(Updater.effectiveRollout(timed, now: t0) == 0, "timed rollout starts at 0%")

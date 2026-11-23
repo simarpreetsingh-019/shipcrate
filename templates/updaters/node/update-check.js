@@ -29,6 +29,10 @@ const OPT_OUT = "{{ENV}}_NO_UPDATE_CHECK";
 const MANIFEST_ENV = "{{ENV}}_UPDATE_MANIFEST";
 const CHANNEL_ENV = "{{ENV}}_CHANNEL";
 const TOKEN = "{{TOKEN}}";   // User-Agent and cache folder name
+// Your brand on the notice (optional). The template is used for normal updates; security, required and pulled-version
+// notices keep fixed wording. Placeholders: {binary} {version} {current} {command} {page}.
+let NOTICE_TEMPLATE = "";    // e.g. "✨ {binary} {version} is out (you have {current}) · run {command}"
+let NOTICE_COLOR = "";       // "" | red | green | yellow | blue | magenta | cyan (off with NO_COLOR or without a terminal)
 const DAY = 86400 * 1000;
 
 function checksAllowed() {
@@ -238,12 +242,29 @@ function noticeLine(l, current) {
   if (isRequired(l, current)) return `⚠️  UPDATE REQUIRED: ${BINARY} ${current} is no longer supported (minimum ${l.min_version}). Run \`${how()}\` to get ${l.version} · ${l.page}`;
   return l.security
     ? `⚠️  SECURITY UPDATE: ${BINARY} ${l.version} fixes a security issue (you have ${current}). Run \`${how()}\` · ${l.page}`
+    : NOTICE_TEMPLATE ? fillTemplate(NOTICE_TEMPLATE, l, current)
     : `${BINARY} ${l.version} is available (you have ${current}) · \`${how()}\` · what's new: ${l.page}`;
+}
+
+function fillTemplate(t, l, current) {
+  const v = { binary: BINARY, version: l.version, current: String(current), command: `\`${how()}\``, page: l.page };
+  return clean(String(t).replace(/\{(binary|version|current|command|page)\}/g, (_, k) => v[k]), 400);
+}
+
+const COLORS = { red: 31, green: 32, yellow: 33, blue: 34, magenta: 35, cyan: 36 };
+function paint(text, urgent = false) {
+  const c = urgent ? COLORS.red : COLORS[NOTICE_COLOR];
+  if (!c || process.env.NO_COLOR || !process.stderr.isTTY) return text;
+  return `\u001b[${c}m${text}\u001b[0m`;
+}
+function theme({ template, color } = {}) {   // or edit the two constants above
+  if (template !== undefined) NOTICE_TEMPLATE = String(template);
+  if (color !== undefined) { if (color && !COLORS[color]) throw new Error(`theme: color must be one of ${Object.keys(COLORS).join(", ")}`); NOTICE_COLOR = color; }
 }
 
 async function notify(current) {
   const l = await check(current);
-  if (l) process.stderr.write(`\n${noticeLine(l, current)}\n`);
+  if (l) process.stderr.write(`\n${paint(noticeLine(l, current), l.security || isRequired(l, current) || isYanked(l, current))}\n`);
   const a = await announcement(current);
   if (a) process.stderr.write(`${announcementLine(a)}\n`);
 }
@@ -291,4 +312,4 @@ async function upgradeAt(exe, current, rollback, p) {
   }
 }
 
-module.exports = { liveUrl, manifestBody, isRequired, signatureOk, effectiveRollout, loopbackOrigin, isYanked, offeredTo, rolloutBucket, clean, announcement, announcementLine, checksAllowed, isNewer, platformKey, policy, parseManifest, fetchLatest, check, noticeLine, notify, upgrade, upgradeAt };
+module.exports = { theme, fillTemplate, paint, liveUrl, manifestBody, isRequired, signatureOk, effectiveRollout, loopbackOrigin, isYanked, offeredTo, rolloutBucket, clean, announcement, announcementLine, checksAllowed, isNewer, platformKey, policy, parseManifest, fetchLatest, check, noticeLine, notify, upgrade, upgradeAt };

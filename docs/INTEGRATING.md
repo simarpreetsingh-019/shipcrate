@@ -28,6 +28,25 @@ shipcrate adds to what a project already has and never replaces it silently. `sh
   checks your signature, so a compromised GitHub account or mirror can't push an update; the cost is keeping
   the key safe) and asks before doing anything.
 
+## Your brand on the update notice
+
+**Mac apps:** set a theme once at startup. Security, required-update and pulled-version notices keep `urgent`
+(red by default) so they always stand out.
+
+```swift
+Updater.theme = UpdaterTheme(accent: .blue, cornerRadius: 6, icon: "sparkles", updateLabel: "New version")
+```
+
+**CLIs:** a template for the normal "new version" line, and an optional color (never with `NO_COLOR` or without a
+terminal). Edit `NOTICE_TEMPLATE` / `NOTICE_COLOR` at the top of the updater, or call `theme()` (Node, Python):
+
+```js
+update.theme({ template: "✨ {binary} {version} is out (you have {current}) · run {command}", color: "cyan" });
+```
+
+Placeholders: `{binary} {version} {current} {command} {page}`. Security, required and pulled-version notices keep
+their fixed wording, so users always recognise them.
+
 ## The updater as a package (instead of a copied file)
 
 The same updater code is also built as packages, so updater fixes can arrive through your package manager:

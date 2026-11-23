@@ -71,6 +71,21 @@ test("immutable releases: live pointer, this repo's channel branch only, one hop
   assert.strictEqual(u.liveUrl(JSON.stringify({ live: gh.livePrefix + "latest.json" }), u.policy({ manifest: "x", urlPrefix: "https://mirror/" })), null, "not with a mirror");
 });
 
+test("brand theming: template for normal updates only, color respects NO_COLOR", () => {
+  const p = u.policy({ manifest: "x", urlPrefix: "https://github.com/" });
+  const l = u.parseManifest(JSON.stringify({ version: "2.0.0", page: "https://p" }), "k", p);
+  u.theme({ template: "✨ {binary} {version} is out (you have {current}) · {command}\u001b[31m" });
+  try {
+    assert.match(u.noticeLine(l, "1.0.0"), /^✨ .* 2\.0\.0 is out \(you have 1\.0\.0\) · `/);
+    assert.ok(!u.noticeLine(l, "1.0.0").includes("\u001b"), "control characters stripped from the template output");
+    const sec = u.parseManifest(JSON.stringify({ version: "2.0.0", security: true }), "k", p);
+    assert.match(u.noticeLine(sec, "1.0.0"), /SECURITY UPDATE/, "security wording stays fixed");
+    assert.throws(() => u.theme({ color: "plaid" }));
+    process.env.NO_COLOR = "1"; u.theme({ color: "cyan" });
+    assert.strictEqual(u.paint("hi"), "hi");
+  } finally { u.theme({ template: "", color: "" }); delete process.env.NO_COLOR; }
+});
+
 test("signed updates: Ed25519 signatures, tampering refused", () => {
   const pk = "MsAhEo6wDmN12G+ny87AFJjVvz611LJ3tvW4QaLBGyo=", msg = '{"version":"9.9.9","assets":{}}';
   const sig = "lQbyJHY1BoYikkMnQdtFJZijL+YVBpR9Mv0X7vvoOjdip0r88LEPjqV2V8S1MYjn2tvlca+mn5FoEh0zosxCCg==";

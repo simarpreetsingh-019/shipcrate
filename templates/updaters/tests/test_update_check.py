@@ -122,6 +122,21 @@ class RolloutAndYank(unittest.TestCase):
         self.assertFalse(u.is_required(req, "2.0.0"))
         self.assertIn("UPDATE REQUIRED", u.notice_line(req, "1.4.9"))
 
+    def test_theme(self):
+        p = u.Policy(manifest="x", url_prefix="https://github.com/")
+        l = u.parse_manifest(json.dumps({"version": "2.0.0", "page": "https://p"}), "k", p)
+        u.theme(template="✨ {binary} {version} is out (you have {current})\x1b[31m")
+        try:
+            line = u.notice_line(l, "1.0.0")
+            self.assertTrue(line.startswith("✨ ") and "2.0.0 is out (you have 1.0.0)" in line and "\x1b" not in line)
+            sec = u.parse_manifest(json.dumps({"version": "2.0.0", "security": True}), "k", p)
+            self.assertIn("SECURITY UPDATE", u.notice_line(sec, "1.0.0"))
+            self.assertRaises(ValueError, u.theme, color="plaid")
+            os.environ["NO_COLOR"] = "1"; u.theme(color="cyan")
+            self.assertEqual(u.paint("hi"), "hi")
+        finally:
+            u.theme(template="", color=""); os.environ.pop("NO_COLOR", None)
+
     def test_live_pointer(self):
         gh = u.Policy()
         self.assertTrue(u.live_url(json.dumps({"live": gh.live_prefix + "latest.json"}), gh))

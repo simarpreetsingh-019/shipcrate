@@ -39,6 +39,11 @@ const MANIFEST_ENV: &str = "{{ENV}}_UPDATE_MANIFEST";
 const CHANNEL_ENV: &str = "{{ENV}}_CHANNEL";
 const CACHE_DIR: &str = "{{TOKEN}}";
 const USER_AGENT: &str = "{{TOKEN}}-update-check";
+/// Your brand on the notice (optional). Used for normal updates; security, required and pulled-version notices keep
+/// fixed wording. Placeholders: {binary} {version} {current} {command} {page}.
+pub const NOTICE_TEMPLATE: &str = ""; // e.g. "✨ {binary} {version} is out (you have {current}) · run {command}"
+/// "" | red | green | yellow | blue | magenta | cyan (off with NO_COLOR or without a terminal).
+pub const NOTICE_COLOR: &str = "";
 const DAY: u64 = 86_400;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -780,7 +785,8 @@ pub fn announcement_line(a: &Announcement) -> String {
 /// Built-in notice: one line on stderr after a command when a newer version exists.
 pub fn notify(current: &str) {
     if let Some(l) = check(current) {
-        eprintln!("\n{}", notice_line(&l, current));
+        let urgent = l.security || l.is_required(current) || l.is_yanked(current);
+        eprintln!("\n{}", paint(&notice_line(&l, current), urgent));
     }
     if let Some(a) = announcement(current) {
         eprintln!("{}", announcement_line(&a));
@@ -795,9 +801,25 @@ pub fn notice_line(l: &Latest, current: &str) -> String {
         format!("⚠️  UPDATE REQUIRED: {BINARY} {current} is no longer supported (minimum {}). Run `{how}` to get {} · {}", l.min_version, l.version, l.page)
     } else if l.security {
         format!("⚠️  SECURITY UPDATE: {BINARY} {} fixes a security issue (you have {current}). Run `{how}` · {}", l.version, l.page)
+    } else if !NOTICE_TEMPLATE.is_empty() {
+        fill_template(NOTICE_TEMPLATE, l, current, &how)
     } else {
         format!("{BINARY} {} is available (you have {current}) · `{how}` · what's new: {}", l.version, l.page)
     }
+}
+
+pub fn fill_template(t: &str, l: &Latest, current: &str, how: &str) -> String {
+    let s = t.replace("{binary}", BINARY).replace("{version}", &l.version).replace("{current}", current)
+        .replace("{command}", &format!("`{how}`")).replace("{page}", &l.page);
+    clean(&s, 400)
+}
+
+fn paint(text: &str, urgent: bool) -> String {
+    let code = if urgent { 31 } else {
+        match NOTICE_COLOR { "red" => 31, "green" => 32, "yellow" => 33, "blue" => 34, "magenta" => 35, "cyan" => 36, _ => 0 }
+    };
+    if code == 0 || env::var_os("NO_COLOR").is_some() || !std::io::stderr().is_terminal() { return text.to_string(); }
+    format!("\u{1b}[{code}m{text}\u{1b}[0m")
 }
 
 fn current_exe() -> Result<PathBuf, String> {
@@ -958,6 +980,14 @@ mod tests {
         assert!(loopback_origin("http://127.0.0.1.evil.com/x").is_none());
         assert!(loopback_origin("http://example.com/latest.json").is_none());
         assert!(loopback_origin("https://127.0.0.1/x").is_none());
+    }
+
+    #[test]
+    fn brand_template() {
+        let p = Policy { manifest: String::new(), url_prefix: "https://github.com/".into(), allow_file: false, allow_http_local: false };
+        let l = parse_manifest(r#"{"version":"2.0.0","page":"https://p"}"#, "k", &p).unwrap();
+        let s = fill_template("✨ {binary} {version} (you have {current}) · {command}\u{1b}[31m", &l, "1.0.0", "x upgrade");
+        assert!(s.starts_with("✨ ") && s.contains("2.0.0 (you have 1.0.0) · `x upgrade`") && !s.contains('\u{1b}'));
     }
 
     #[test]
