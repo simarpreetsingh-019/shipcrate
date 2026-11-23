@@ -125,9 +125,48 @@ grep -q "^RELEASE_BY='dist'" "$AD/release.conf" && grep -q "^TAP_REPO='none'" "$
 AW="$WORK/ad-wf"; mkdir -p "$AW/.github/workflows"
 printf 'name: publish\non:\n  release:\n    types: [published]\njobs: {}\n' > "$AW/.github/workflows/publish.yml"
 printf 'name: tests\non:\n  pull_request:\njobs: {}\n' > "$AW/.github/workflows/tests.yml"
-sh bin/shipcrate init "$AW" --yes --name aw --type cli --lang python --repo o/aw >/dev/null
+sh bin/shipcrate init "$AW" --yes --name aw --type cli --lang python --repo o/aw --tap none >/dev/null
 grep -q "^RELEASE_BY='workflow:publish.yml'" "$AW/release.conf" && [ ! -f "$AW/.github/workflows/release.yml" ] && [ ! -f "$AW/.github/workflows/ci.yml" ] && [ -f "$AW/.github/workflows/shipcrate-manifest.yml" ] \
   && ok "init next to a release workflow: no second release or CI workflow" || bad "init duplicated workflows: $(ls "$AW/.github/workflows" | tr '\n' ' ')"
+[ ! -d "$AW/packaging/homebrew" ] && ok "--tap none: no Homebrew formula written" || bad "formula written without a tap"
+# GoReleaser: multi-line name_template (found on mdp/qrterminal), Windows kept .tar.gz without format_overrides
+# (marwanhawari/stew), module name without its /vN suffix.
+AG="$WORK/ad-go"; mkdir -p "$AG"; printf 'module github.com/o/qrt/v4\n\ngo 1.21\n' > "$AG/go.mod"
+cat > "$AG/.goreleaser.yaml" <<'GR'
+version: 2
+builds:
+  - goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+archives:
+  - formats: [tar.gz]
+    name_template: >-
+      {{ .ProjectName }}_
+      {{- title .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else if eq .Arch "386" }}i386
+      {{- else }}{{ .Arch }}{{ end }}
+      {{- if .Arm }}v{{ .Arm }}{{ end }}
+brews:
+  - name: qrt
+GR
+sh bin/shipcrate init "$AG" --yes --type cli --lang go --repo o/qrt >/dev/null
+grep -q "^PRODUCT='qrt'" "$AG/release.conf" && grep -q "^ASSET='qrt_{Goos}_{uarch}.tar.gz'" "$AG/release.conf" && grep -q "^RELEASE_BY='goreleaser'" "$AG/release.conf" \
+  && grep -q "^TAP_REPO='none'" "$AG/release.conf" && grep -q "^TARGETS='macos-x64 macos-arm64 linux-x64 linux-arm64'" "$AG/release.conf" \
+  && ok "init with GoReleaser: multi-line names, targets, tap, go.mod name" || bad "GoReleaser adoption: $(grep -E '^(PRODUCT|ASSET|TARGETS|TAP_REPO)=' "$AG/release.conf" | tr '\n' ' ')"
+( cd "$AG" && . ./release.conf && . scripts/lib.sh && [ "$(asset_for macos-x64)" = qrt_Darwin_x86_64.tar.gz ] && [ "$(asset_for windows-x64)" = qrt_Windows_x86_64.tar.gz ] ) \
+  && ok "GoReleaser names: Darwin_x86_64; Windows stays .tar.gz without format_overrides" || bad "GoReleaser names wrong"
+[ -f "$AG/updater/update.go" ] && [ -f "$AG/tests/shipcrate/_update_test.go" ] && ok "Go updater shipped; its test is named so 'go test ./...' ignores it" || bad "Go updater files"
+# npm-only release (githits-com/githits-cli) in an ES-module package
+AN="$WORK/ad-npm"; mkdir -p "$AN/.github/workflows"; printf '{\n  "name": "nt",\n  "version": "1.0.0",\n  "type": "module"\n}\n' > "$AN/package.json"
+printf 'on:\n  push:\n    tags: ["v*"]\njobs: {}\n' > "$AN/.github/workflows/release.yml"; printf 'on:\n  workflow_dispatch:\njobs:\n  p:\n    steps:\n      - run: npm publish\n' > "$AN/.github/workflows/publish.yml"
+sh bin/shipcrate init "$AN" --yes --type cli --lang node --repo o/nt --tap none >/dev/null
+grep -q "^ASSET='none'" "$AN/release.conf" && [ -f "$AN/updater/update-check.cjs" ] && [ ! -f "$AN/updater/update-check.js" ] && ( cd "$AN" && git init -q && sh tests/shipcrate/run.sh >/dev/null 2>&1 ) \
+  && ok "npm-only ES-module package: notices only (ASSET=none), updater as .cjs, shipped tests pass" || bad "npm-only / ESM package"
+( cd "$AN" && sh "$K/bin/shipcrate" sync --allow-dev --yes --dry-run 2>&1 | grep -qE '^\s+[+~✎] ' ) && bad "sync wants to change a fresh ESM project" || ok "sync keeps the .cjs updater"
 ANO="$WORK/ad-no"; mkdir -p "$ANO"; cp "$AD/Cargo.toml" "$AD/dist-workspace.toml" "$ANO/"
 sh bin/shipcrate init "$ANO" --yes --no-adopt --type cli --lang rust --repo o/xl >/dev/null
 grep -q "^RELEASE_BY='shipcrate'" "$ANO/release.conf" && [ -f "$ANO/.github/workflows/release.yml" ] && ok "--no-adopt keeps shipcrate's own release workflow" || bad "--no-adopt ignored"

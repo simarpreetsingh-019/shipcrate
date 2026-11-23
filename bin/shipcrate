@@ -122,11 +122,12 @@ compare_pieces() {
 # generate DIR: what shipcrate would write for this project today (from release.conf), into DIR.
 generate() {
   GEN_DIR="$1"; DESCS=$(sed -n 's/^  desc "\(.*\)"$/\1/p' packaging/homebrew/*.rb 2>/dev/null | head -1)
+  [ -n "$DESCS" ] || DESCS=$(. scripts/lib.sh 2>/dev/null && manifest_meta description 2>/dev/null || true)
   set -- --yes --name "$PRODUCT" --type "$TYPE" --lang "$KIT_LANG" --repo "$REPO" --tap "$TAP_REPO"
   [ -n "$DESCS" ] && set -- "$@" --desc "$DESCS"
   [ "$TYPE" = cli ] && set -- "$@" --targets "$TARGETS"
   [ "$TYPE" = app ] && [ "$BUNDLE_ID" != none ] && set -- "$@" --bundle-id "$BUNDLE_ID"
-  mkdir -p "$GEN_DIR" && SHIPCRATE_STATS="${STATS_SNAPSHOTS:-off}" sh "$KIT/bin/shipcrate" init "$GEN_DIR" "$@" >/dev/null && [ -f "$GEN_DIR/release.conf" ]
+  mkdir -p "$GEN_DIR" && { [ ! -f package.json ] || cp package.json "$GEN_DIR/"; } && SHIPCRATE_STATS="${STATS_SNAPSHOTS:-off}" sh "$KIT/bin/shipcrate" init "$GEN_DIR" "$@" >/dev/null && [ -f "$GEN_DIR/release.conf" ]
 }
 
 # shipcrate workflows [--check | --write [FILE…]]: CI and release workflows regenerated from release.conf.
@@ -360,6 +361,7 @@ GUESS_LANG=""
 [ -f "$TARGET/Package.swift" ] || ls "$TARGET"/*.xcodeproj >/dev/null 2>&1 && GUESS_LANG=${GUESS_LANG:-swift}
 [ -f "$TARGET/pyproject.toml" ] && GUESS_LANG=${GUESS_LANG:-python}
 [ -f "$TARGET/package.json" ] && GUESS_LANG=${GUESS_LANG:-node}
+[ -f "$TARGET/go.mod" ] && GUESS_LANG=${GUESS_LANG:-go}
 
 # The project's own manifest knows its name and description (dist reads Cargo.toml the same way).
 META_NAME=$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest_meta name 2>/dev/null || true)
@@ -367,8 +369,8 @@ META_DESC=$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest
 ask NAME "Product name" "${META_NAME:-$(basename "$TARGET")}"
 ask TYPE "Type: app (macOS .app) or cli" "cli"
 case "$TYPE" in app|cli) ;; *) die "--type must be app or cli" ;; esac
-ask KLANG "Language: rust, swift, python or node" "${GUESS_LANG:-$([ "$TYPE" = app ] && echo swift || echo rust)}"
-case "$KLANG" in rust|swift|python|node) ;; *) die "--lang must be rust, swift, python or node" ;; esac
+ask KLANG "Language: rust, swift, python, node or go" "${GUESS_LANG:-$([ "$TYPE" = app ] && echo swift || echo rust)}"
+case "$KLANG" in rust|swift|python|node|go) ;; *) die "--lang must be rust, swift, python, node or go" ;; esac
 [ "$TYPE" = app ] && [ "$KLANG" != swift ] && die "app type supports swift (macOS .app); use --type cli for $KLANG"
 TOKEN=$(printf '%s' "$NAME" | tr 'A-Z ' 'a-z-' | tr -cd 'a-z0-9._-')
 [ -n "$TOKEN" ] || die "product name needs letters or digits"
@@ -402,6 +404,9 @@ else
             BUILD_CMD="mkdir -p build && python3 -m zipapp src -m \"$MODULE.__main__:main\" -p \"/usr/bin/env python3\" -o build/$BINARY"
             ARTIFACT="build/$BINARY"
             VERSION_CMD=auto ;;
+    go)     D_TARGETS="macos-arm64 macos-x64 linux-x64 linux-arm64 windows-x64"; ASSET="$TOKEN-{target}.tar.gz"; RUNNER=ubuntu-latest
+            BUILD_CMD="go build -trimpath -ldflags \"-s -w -X main.version=\$V\" -o build/$BINARY ."; ARTIFACT="build/$BINARY"
+            VERSION_CMD=':' ;;   # Go: the version comes from the tag at build time (-ldflags -X main.version)
     node)   D_TARGETS="any"; ASSET="$TOKEN.tar.gz"; RUNNER=ubuntu-latest
             BUILD_CMD="npm ci --silent && npm run build --if-present --silent"; ARTIFACT="dist/$BINARY"
             VERSION_CMD='npm version "$V" --no-git-tag-version --allow-same-version' ;;
@@ -427,13 +432,48 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
       tr=$(. "$T/common/scripts/lib.sh" && target_triple "$t"); grep -q "\"$tr\"" "$DCONF" && DT="$DT $t"; done
     [ -n "$DT" ] && TARGETS=${DT# }
     if grep -qE '^[[:space:]]*tap[[:space:]]*=' "$DCONF"; then TAP=none; ADOPT_NOTE="dist manages your Homebrew tap: shipcrate leaves it alone. "; fi
-  elif ls "$TARGET"/.goreleaser.y*ml >/dev/null 2>&1; then RELEASE_BY=goreleaser; BUILD_WHERE=ci
+  elif ls "$TARGET"/.goreleaser.y*ml >/dev/null 2>&1; then
+    RELEASE_BY=goreleaser; BUILD_WHERE=ci; GR=$(ls "$TARGET"/.goreleaser.y*ml | head -1)
+    # archive names: GoReleaser's template → shipcrate placeholders (default: NAME_VERSION_OS_ARCH.tar.gz)
+    # (one line, or a YAML block: name_template: >- followed by more-indented lines, folded with spaces;
+    #  GoReleaser's {{- trims the space before it)
+    NT=$(awk '/^archives:/{a=1;next} /^[^ #-]/{a=0}
+      blk { if ($0 ~ "^" ind "[ ]+" && $0 !~ /^[ ]*$/) { l=$0; sub(/^[ ]+/,"",l); out = out (out=="" ? "" : " ") l; next } else { print out; done=1; exit } }
+      a && /name_template:/ { v=$0; sub(/^[^:]*:[ ]*/,"",v); match($0,/^[ ]*/); ind=substr($0,1,RLENGTH)
+        if (v ~ /^[>|]-?$/) { blk=1; next } gsub(/^["'"'"']|["'"'"']$/,"",v); print v; done=1; exit }
+      END { if (blk && !done) print out }' "$GR" | sed 's/ *{{-/{{-/g; s/-}} */-}}/g')
+    if [ -z "$NT" ]; then ASSET="${TOKEN}_{version}_{goos}_{goarch}.tar.gz"
+    else
+      ASSET=$(printf '%s' "$NT" | sed -E 's/\{\{-? *\.ProjectName *-?\}\}/'"$TOKEN"'/g; s/\{\{-? *\.Version *-?\}\}/{version}/g; s/\{\{-? *\.Tag *-?\}\}/{tag}/g;
+        s/\{\{-? *title \.Os *-?\}\}/{Goos}/g; s/\{\{-? *\.Os *-?\}\}/{goos}/g;
+        s/\{\{-? *if eq \.Arch "amd64" *-?\}\}x86_64\{\{-? *else if eq \.Arch "386" *-?\}\}i386\{\{-? *else *-?\}\}\{\{ *\.Arch *\}\}\{\{-? *end *-?\}\}/{uarch}/g;
+        s/\{\{-? *\.Arch *-?\}\}/{goarch}/g; s/\{\{-? *with \.Arm *-?\}\}v\{\{ *\. *\}\}\{\{-? *end *-?\}\}//g;
+        s/\{\{-? *if \.Arm *-?\}\}v\{\{ *\.Arm *\}\}\{\{-? *end *-?\}\}//g').tar.gz
+      case "$ASSET" in *"{{"*) ADOPT_NOTE="Couldn't read GoReleaser's name_template fully: set ASSET in release.conf by hand (shipcrate plan checks it). "; ASSET="${TOKEN}_{version}_{goos}_{goarch}.tar.gz" ;; esac
+    fi
+    GOS=$(awk '/goos:/{g=1;next} g && /^ *- /{gsub(/[ -]/,""); print; next} {g=0}' "$GR" | sort -u | tr '\n' ' ')
+    GAS=$(awk '/goarch:/{g=1;next} g && /^ *- /{gsub(/[ -]/,""); print; next} {g=0}' "$GR" | sort -u | tr '\n' ' ')
+    GT=""; for o in ${GOS:-linux darwin windows}; do for a in ${GAS:-amd64 arm64}; do
+      case "$o" in darwin) os=macos ;; linux|windows) os=$o ;; *) continue ;; esac
+      case "$a" in amd64) ar=x64 ;; arm64) ar=arm64 ;; *) continue ;; esac; GT="$GT $os-$ar"; done; done
+    [ -n "$GT" ] && TARGETS=${GT# }
+    # Windows: GoReleaser keeps .tar.gz unless format_overrides says zip for windows
+    grep -A3 'format_overrides' "$GR" | grep -q 'goos: *windows' && grep -A4 'format_overrides' "$GR" | grep -qE 'zip' || ASSET_WINDOWS=$ASSET
+    if grep -qE '^(brews|homebrew_casks):' "$GR"; then TAP=none; ADOPT_NOTE="${ADOPT_NOTE}GoReleaser manages your Homebrew tap: shipcrate leaves it alone. "; fi
   else
     for w in "$TARGET"/.github/workflows/*.yml "$TARGET"/.github/workflows/*.yaml; do
       [ -f "$w" ] || continue; grep -q '(from shipcrate)' "$w" && continue
-      if grep -qE '^[[:space:]]*(release:|tags:)' "$w"; then RELEASE_BY="workflow:$(basename "$w")"; BUILD_WHERE=ci; break; fi
+      if grep -qE '^[[:space:]]*(release:|tags:)' "$w"; then RELEASE_BY="workflow:$(basename "$w")"; BUILD_WHERE=ci
+        break; fi
     done
   fi
+  # published to a package registry only (npm, PyPI) in any workflow, and no files attached to releases:
+  # latest.json carries update notices only (the updaters tell npm/pipx users which command to run)
+  case "$RELEASE_BY" in workflow:*)
+    if cat "$TARGET"/.github/workflows/*.y*ml 2>/dev/null | grep -qE '(npm|pnpm|yarn) publish|changeset publish|pypa/gh-action-pypi-publish|twine upload' \
+       && ! cat "$TARGET"/.github/workflows/*.y*ml 2>/dev/null | grep -qE 'gh release upload|upload-release-asset|softprops/action-gh-release|taiki-e/upload-rust-binary'; then
+      ASSET=none; ADOPT_NOTE="Installs come from your package registry: latest.json carries update notices only (ASSET=none). "; fi ;;
+  esac
   [ "$RELEASE_BY" = shipcrate ] || ADOPT_NOTE="${ADOPT_NOTE}Your release pipeline ($RELEASE_BY) keeps building and publishing; shipcrate adds .github/workflows/shipcrate-manifest.yml for latest.json."
 fi
 
@@ -459,7 +499,7 @@ put() { printf 's|{{%s}}|%s|g\n' "$1" "$(printf '%s' "$2" | sed 's/[\\|&]/\\&/g'
 put PRODUCT "$NAME"; put TOKEN "$TOKEN"; put TYPE "$TYPE"; put LANG "$KLANG"; put REPO "$REPO"; put OWNER "$OWNER"
 put TAP_REPO "$TAP"; put TAP_FILE "$TAP_FILE"; put BINARY "$BINARY"; put BUNDLE_ID "${BUNDLE:-none}"; put ASSET "$ASSET"
 put BUILD_CMD "$BUILD_CMD"; put ARTIFACT "$ARTIFACT"; put VERSION_CMD "$VERSION_CMD"; put BUILD_WHERE "$BUILD_WHERE"
-put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; put TARGETS "$TARGETS"; put KIT_VERSION "$KIT_VERSION"; put RELEASE_BY "$RELEASE_BY"
+put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; put TARGETS "$TARGETS"; put KIT_VERSION "$KIT_VERSION"; put RELEASE_BY "$RELEASE_BY"; put ASSET_WINDOWS "${ASSET_WINDOWS:-}"
 
 # --- File list: "template-path target-path" per line.
 LIST=$(cd "$T/common" && find . -type f | sed 's#^\./##' | sort | awk '{print "common/" $0 " " $0}')
@@ -477,6 +517,9 @@ updaters/rust/update.rs updater/update.rs" ;;
     python) LIST="$LIST
 updaters/python/update_check.py updater/update_check.py
 updaters/tests/test_update_check.py tests/shipcrate/test_update_check.py" ;;
+    go)     LIST="$LIST
+updaters/go/update.go updater/update.go
+updaters/tests/update_test.go tests/shipcrate/_update_test.go" ;;
     node)   LIST="$LIST
 updaters/node/update-check.js updater/update-check.js
 updaters/tests/update-check.test.js tests/shipcrate/update-check.test.js" ;;
@@ -487,6 +530,8 @@ fi
 
 case " $TARGETS " in *" windows-"*) LIST="$LIST
 cli/install.ps1 install.ps1" ;; esac
+# no tap (or the tap belongs to dist / GoReleaser): no Homebrew formula to keep in step
+[ "$TAP" = none ] && LIST=$(printf '%s\n' "$LIST" | grep -v ' packaging/homebrew/')
 if [ "$RELEASE_BY" != shipcrate ]; then
   # their pipeline releases: no second release workflow; no second CI if one already runs on pushes or pull requests
   LIST=$(printf '%s\n' "$LIST" | grep -v ' \.github/workflows/release\.yml$')
@@ -523,6 +568,14 @@ done
 [ $DRY = 1 ] && exit 0
 ( cd "$TARGET" && mkdir -p .shipcrate && for f in $(find scripts tests/shipcrate .githooks updater -type f 2>/dev/null | sort); do
     printf '%s  %s\n' "$( (shasum -a 256 "$f" 2>/dev/null || sha256sum "$f") | cut -d' ' -f1)" "$f"; done > .shipcrate/files.sha256 )
+# An ES-module Node package ("type": "module") would load updater/*.js as ESM: ship the CommonJS updater as .cjs.
+if [ "$KLANG" = node ] && grep -qE '"type"[[:space:]]*:[[:space:]]*"module"' "$TARGET/package.json" 2>/dev/null && [ -f "$TARGET/updater/update-check.js" ]; then
+  ( cd "$TARGET" && mv updater/update-check.js updater/update-check.cjs \
+    && sed 's#updater/update-check\.js#updater/update-check.cjs#' tests/shipcrate/update-check.test.js > tests/shipcrate/update-check.test.cjs && rm tests/shipcrate/update-check.test.js )
+  say "  ES-module package: updater/update-check.cjs (require it, or: import update from \"./updater/update-check.cjs\")"
+  ( cd "$TARGET" && for f in $(find scripts tests/shipcrate .githooks updater -type f 2>/dev/null | sort); do
+    printf '%s  %s\n' "$( (shasum -a 256 "$f" 2>/dev/null || sha256sum "$f") | cut -d' ' -f1)" "$f"; done > .shipcrate/files.sha256 )
+fi
 # Build output must never be committed (and must not make the tree look dirty before a release).
 if ! grep -qxE '/?dist/?' "$TARGET/.gitignore" 2>/dev/null; then printf 'dist/\n' >> "$TARGET/.gitignore"; say "  added dist/ to       .gitignore"; fi
 say ""

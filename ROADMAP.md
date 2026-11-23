@@ -44,8 +44,9 @@ Ideas from GoReleaser, dist (cargo-dist), Sparkle, Velopack, the Tauri updater a
 - [x] No Actions minutes for nothing: the Stats workflow only exists while `STATS_SNAPSHOTS` is on; `release.sh --trust-ci` skips re-running the gate when CI passed on that commit
 
 - [x] Adopt next to dist / GoReleaser / your own release workflow (no second pipeline; manifest workflow; your file names)
-- [ ] Raw-binary releases (no archive), and names like `x86_64` instead of `x64` (terrahour)
-- [ ] Go projects (GoReleaser users): a Go updater
+- [x] Raw-binary releases (no archive), and names like `x86_64` instead of `x64` (terrahour)
+- [x] Go projects (GoReleaser users): a Go updater (its tests still need a run with Go installed)
+- [ ] Tag prefixes for repos with several packages (`mcp-v0.41.0`, githits)
 - [ ] `shipcrate init --diff` and a merge choice for files that already exist; `--existing` mode that proposes keep/replace/merge per file
 - [ ] Gate and CI runner follow TARGETS: macOS-only projects run on macOS (doctor flags macOS-only code on ubuntu)
 - [ ] Split the release gate: CI runs push mode, local release runs `--release` plus project steps that need local resources (`RELEASE_LOCAL_STEPS`)

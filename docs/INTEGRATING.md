@@ -28,9 +28,17 @@ settings in Cargo.toml), GoReleaser, or a workflow run by tags or releases, and 
   `SHA256SUMS`, updates the beta channel and calls your webhook. Then update notices, rollout, yank, required
   updates and announcements work as usual.
 
-The updaters install from `.tar.gz`, `.tar.xz` or `.zip` with the program at the top or one folder down (how dist
-packs it). `--no-adopt` uses shipcrate's own release workflow instead. Raw binaries without an archive aren't
-supported yet.
+- **GoReleaser:** the archive `name_template` (one line or a `>-` block) becomes `ASSET`; platforms come from
+  `goos`/`goarch`; Windows keeps `.tar.gz` unless `format_overrides` says zip (then `ASSET_WINDOWS` is empty); a
+  `brews:` tap is left alone; the checksums are checked against GoReleaser's `checksums.txt`.
+- **Published only to npm or PyPI** (no files on the GitHub release): `ASSET='none'`, so `latest.json` carries update
+  notices only and the updaters tell users the `npm`/`pipx` command.
+
+The updaters install a `.tar.gz`, `.tar.xz` or `.zip` with the program at the top or one folder down (how dist
+packs it), or the program itself with no archive (`ASSET='mycli-{os}-{uarch}'`). Name placeholders: `{target}`,
+`{triple}`, `{tag}`, `{version}`, `{os}`, `{arch}`, `{uarch}` (x86_64), `{goos}`, `{Goos}` (Darwin), `{goarch}`.
+`--no-adopt` uses shipcrate's own release workflow instead. ES-module Node packages (`"type": "module"`) get the
+updater as `update-check.cjs`.
 
 ## Your own installer, updater and release script stay yours
 

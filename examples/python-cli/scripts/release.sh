@@ -113,7 +113,8 @@ if [ -n "$SC" ] && [ $PRE = 0 ] && [ $HAS_COPIES = 1 ]; then
   fi
 fi
 # Every download name the last release had must still exist (older updaters and installers look for them).
-if [ -n "$LAST_STABLE" ] && [ $RENAMED = 0 ] && command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
+# (Only when shipcrate builds the release: with your own pipeline it decides the files, and plan checks ours exist.)
+if [ -n "$LAST_STABLE" ] && [ $RENAMED = 0 ] && [ "${RELEASE_BY:-shipcrate}" = shipcrate ] && command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
   WANT=""; for t in $TARGETS; do a=$(asset_for "$t"); WANT="$WANT $a $a.sha256"; done
   for n in $(gh release view "$LAST_STABLE" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null); do
     case "$n" in *"${LAST_STABLE#v}"*) continue ;; esac   # a name with the version in it changes every release: nothing depends on it
@@ -128,14 +129,15 @@ if [ $PLAN = 1 ]; then
   if [ $TRUST_CI = 1 ] && [ "${CI:-}" = success ]; then row Gate "skipped: CI passed on $(git rev-parse --short HEAD) (--trust-ci)"
   else row Gate "sh scripts/check.sh --release$([ "${CI:-}" = success ] && echo '  (CI passed: --trust-ci would skip it)')"; fi
   row "Set ver" "$([ "${VERSION_CMD:-auto}" = auto ] && echo "auto: $V into $(ls Cargo.toml pyproject.toml package.json 2>/dev/null | tr '\n' ' ')" || echo "$VERSION_CMD")"
-  for t in $TARGETS; do a=$(asset_for "$t")
+  [ "$ASSET" = none ] && row Downloads "none on the release (installs come from your package registry): latest.json carries update notices only"
+  [ "$ASSET" = none ] || for t in $TARGETS; do a=$(asset_for "$t")
     if [ "$BUILD_WHERE" = local ]; then case "$t" in any|macos|"$(host_target)") w="built here: $BUILD_CMD" ;; *) w="skipped here (not this machine's platform)" ;; esac
     elif [ "${RELEASE_BY:-shipcrate}" != shipcrate ]; then w="built by $RELEASE_BY"
     else w="built in CI (.github/workflows/release.yml)"; fi
     row "$t" "$a + $a.sha256 · $w"
   done
   F="SHA256SUMS, latest.json"; grep -q "^PUBLIC_KEY='[A-Za-z0-9+/=]\{40,\}'" release.conf && F="$F + latest.json.sig (signed updates)"
-  if [ "${RELEASE_BY:-shipcrate}" != shipcrate ] && [ -n "$LAST_STABLE" ]; then   # ASSET must match what their pipeline publishes
+  if [ "${RELEASE_BY:-shipcrate}" != shipcrate ] && [ -n "$LAST_STABLE" ] && [ "$ASSET" != none ]; then   # ASSET must match what their pipeline publishes
     have=$(gh release view "$LAST_STABLE" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
     if [ -n "$have" ]; then
       for t in $TARGETS; do n=$(V="${LAST_STABLE#v}" asset_for "$t")

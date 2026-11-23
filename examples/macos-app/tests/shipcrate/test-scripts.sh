@@ -16,7 +16,8 @@ printf '## [9.9.9]\n- a test change\n' > CHANGELOG.md
 
 # asset names and targets
 for t in $TARGETS; do a=$(asset_for "$t"); case "$a" in *"{target}"*|"") fail "asset_for $t gave '$a'" ;; esac; done
-case "$(asset_for windows-x64)" in *.zip) ;; *) [ "$TYPE" = app ] || fail "windows assets should be .zip" ;; esac
+# Windows gets .zip, unless ASSET_WINDOWS names the file (e.g. GoReleaser keeping .tar.gz) or there are no downloads
+[ -n "${ASSET_WINDOWS:-}" ] || [ "$ASSET" = none ] || case "$(asset_for windows-x64)" in *.zip|*.exe) ;; *) [ "$TYPE" = app ] || fail "windows assets should be .zip" ;; esac
 [ "$(printf 'a"b\\c\nd' | json_string)" = '"a\"b\\c\nd"' ] || fail "json_string escaping"
 for p in "1.10.0 1.10.0-beta.1" "1.10.0-beta.2 1.10.0-beta.1" "1.10.0-beta.10 1.10.0-beta.9" "1.10.0-rc.1 1.10.0-beta.3" "2.0.0 1.99.99"; do
   set -- $p; ver_gt "$1" "$2" || fail "ver_gt: $1 should be newer than $2"; ! ver_gt "$2" "$1" || fail "ver_gt: $2 should not be newer than $1"
@@ -107,7 +108,7 @@ sandbox() {
     XDG_BIN_HOME="$W/home/.local/bin" PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$@"
 }
 # (only when this machine is one of the release's platforms)
-if [ $OURS = 1 ] && [ "$TYPE" = cli ] && { [ "$T" = "$(host_target)" ] || [ "$T" = any ]; } && [ "${T#windows}" = "$T" ]; then
+if [ $OURS = 1 ] && [ "$ASSET" != none ] && [ "$TYPE" = cli ] && { [ "$T" = "$(host_target)" ] || [ "$T" = any ]; } && [ "${T#windows}" = "$T" ]; then
   sed "s#https://github.com/$REPO/releases/download/v9.9.9/#file://$W/p/dist/#" dist/latest.json > dist/local.json
   sandbox env MANIFEST_URL="file://$W/p/dist/local.json" INSTALL_DIR="$W/bin" sh install.sh >/dev/null || fail "install.sh failed on a good release"
   [ "$("$W/bin/$BINARY")" = test-9.9.9 ] || fail "installed binary doesn't run"

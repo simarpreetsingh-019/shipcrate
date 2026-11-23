@@ -38,7 +38,7 @@ BASE="https://github.com/$REPO/releases/download/v$V"
   done
   printf '\n  }\n}\n'
 } > dist/latest.json
-[ -n "$sep" ] || { echo "✗ no dist/<asset>.sha256 files for TARGETS='$TARGETS'"; exit 1; }
-(cd dist && cat ./*.sha256 > SHA256SUMS)
+[ -n "$sep" ] || [ "$ASSET" = none ] || { echo "✗ no dist/<asset>.sha256 files for TARGETS='$TARGETS'"; exit 1; }
+if ls dist/*.sha256 >/dev/null 2>&1; then (cd dist && cat ./*.sha256 > SHA256SUMS); else : > dist/SHA256SUMS; fi
 sh scripts/sign.sh dist/latest.json >/dev/null   # signed updates (if PUBLIC_KEY is set): dist/latest.json.sig
 echo "✓ dist/latest.json, dist/SHA256SUMS"

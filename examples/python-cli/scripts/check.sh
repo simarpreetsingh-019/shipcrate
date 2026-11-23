@@ -63,6 +63,9 @@ case "$KIT_LANG" in
     elif [ -d tests ] && grep -rqsE '^(import|from) pytest' tests; then step "tests (need pytest: $PY -m pip install pytest)" false
     elif [ -d tests ]; then step "tests (unittest)" $PY -m unittest discover -q -s tests
     else skip "tests" "no tests/ folder"; fi ;;
+  go)
+    step "build"                     go build ./...
+    step "tests"                     go test ./... ;;
   node)
     [ -d node_modules ] || [ ! -f package-lock.json ] || step "install dependencies" npm ci --silent
     step "build"                     npm run build --if-present --silent
@@ -92,6 +95,10 @@ if [ "$MODE" != "--quick" ]; then
     python)
       if has ruff; then step "lint (ruff)" ruff check -q .; else skip "lint" "pipx install ruff"; fi
       if has pip-audit; then step "dependency advisories (pip-audit)" pip-audit -q; else skip "dependency advisories" "pipx install pip-audit"; fi ;;
+    go)
+      step "vet"                                 go vet ./...
+      if has govulncheck; then step "dependency advisories (govulncheck)" govulncheck ./...
+      else skip "dependency advisories" "go install golang.org/x/vuln/cmd/govulncheck@latest"; fi ;;
     node)
       step "lint"                                npm run lint --if-present --silent
       if [ -f package-lock.json ]; then step "dependency advisories (npm audit)" npm audit --audit-level=high --omit=dev

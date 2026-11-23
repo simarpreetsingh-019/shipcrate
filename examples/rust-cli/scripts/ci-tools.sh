@@ -8,4 +8,5 @@ case "$KIT_LANG" in
   python) pipx install --quiet pip-audit && pipx install --quiet ruff ;;
   swift)  command -v swiftlint >/dev/null || brew install --quiet swiftlint ;;
   node)   : ;;  # npm audit ships with npm
+  go)     command -v govulncheck >/dev/null || go install golang.org/x/vuln/cmd/govulncheck@latest ;;
 esac
