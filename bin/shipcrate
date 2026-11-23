@@ -8,6 +8,7 @@
 #   shipcrate doctor                   check this project's setup and explain any fixes
 #   shipcrate sync [--dry-run]         refresh shipcrate's own files in a project from this shipcrate release
 #   shipcrate sync --show FILE         compare one of your files (install.sh, a workflow…) with shipcrate's version
+#   shipcrate audit [DIR] [--md]         read-only report: how it ships today, safety gaps, what shipcrate would add
 #   shipcrate workflows [--check|--write]  CI/release workflows vs release.conf (--check fails on drift, for CI)
 #   shipcrate sync --take FILE         use shipcrate's version of FILE even if you edited it (repeatable; no question)
 #
@@ -127,6 +128,7 @@ generate() {
   [ -n "$DESCS" ] && set -- "$@" --desc "$DESCS"
   [ "$TYPE" = cli ] && set -- "$@" --targets "$TARGETS"
   [ "$TYPE" = app ] && [ "$BUNDLE_ID" != none ] && set -- "$@" --bundle-id "$BUNDLE_ID"
+  set -- "$@" --release-by "${RELEASE_BY:-shipcrate}"
   mkdir -p "$GEN_DIR" && { [ ! -f package.json ] || cp package.json "$GEN_DIR/"; } && SHIPCRATE_STATS="${STATS_SNAPSHOTS:-off}" sh "$KIT/bin/shipcrate" init "$GEN_DIR" "$@" >/dev/null && [ -f "$GEN_DIR/release.conf" ]
 }
 
@@ -297,6 +299,7 @@ case "$cmd" in
     exit 0 ;;
   sync) sync_project "$@"; exit $? ;;
   workflows) workflows "$@"; exit $? ;;
+  audit) exec sh "$KIT/bin/shipcrate-audit.sh" "$@" ;;
   status) status; exit 0 ;;
   doctor) doctor; exit $? ;;
   demo) exec sh "$KIT/examples/demo.sh" ;;
@@ -328,13 +331,13 @@ esac
 #   --no-adopt         use shipcrate's release workflow even if the repo already has a release pipeline
 # Dependency-free POSIX sh. Writes only inside the target directory; never touches the network.
 
-TARGET=.; NAME=""; TYPE=""; KLANG=""; REPO=""; TAP=""; DESC=""; BUNDLE=""; TARGETS=""; DRY=0; YES=0; FORCE=0; ADOPT_OK=1
+TARGET=.; NAME=""; TYPE=""; KLANG=""; REPO=""; TAP=""; DESC=""; BUNDLE=""; TARGETS=""; DRY=0; YES=0; FORCE=0; ADOPT_OK=1; FORCE_BY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) NAME="${2:?}"; shift ;;  --type) TYPE="${2:?}"; shift ;;  --lang) KLANG="${2:?}"; shift ;;
     --repo) REPO="${2:?}"; shift ;;  --tap) TAP="${2:?}"; shift ;;    --desc) DESC="${2:?}"; shift ;;
     --bundle-id) BUNDLE="${2:?}"; shift ;;  --targets) TARGETS="${2:?}"; shift ;;
-    --dry-run|-n) DRY=1 ;; --yes|-y) YES=1 ;; --force) FORCE=1 ;; --no-adopt) ADOPT_OK=0 ;;
+    --dry-run|-n) DRY=1 ;; --yes|-y) YES=1 ;; --force) FORCE=1 ;; --no-adopt) ADOPT_OK=0 ;; --release-by) FORCE_BY="${2:?}"; shift ;;
     -h|--help) init_usage; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) TARGET="$1" ;;
@@ -474,6 +477,19 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
        && ! cat "$TARGET"/.github/workflows/*.y*ml 2>/dev/null | grep -qE 'gh release upload|upload-release-asset|softprops/action-gh-release|taiki-e/upload-rust-binary'; then
       ASSET=none; ADOPT_NOTE="Installs come from your package registry: latest.json carries update notices only (ASSET=none). "; fi ;;
   esac
+  # a release bot creates the tags and releases: shipcrate never tags or publishes, it only adds latest.json afterwards
+  BOT=""
+  { [ -f "$TARGET/release-please-config.json" ] || [ -f "$TARGET/.release-please-manifest.json" ] || grep -qsE 'release-please-action|googleapis/release-please' "$TARGET"/.github/workflows/*.y*ml; } && BOT=release-please
+  { ls "$TARGET"/.releaserc* >/dev/null 2>&1 || grep -qsE '"semantic-release"|"release"[[:space:]]*:[[:space:]]*\{' "$TARGET/package.json"; } && BOT=semantic-release
+  [ -d "$TARGET/.changeset" ] && grep -qsE 'changesets/action' "$TARGET"/.github/workflows/*.y*ml && BOT=changesets
+  { [ -f "$TARGET/release-plz.toml" ] || [ -f "$TARGET/.release-plz.toml" ] || grep -qsE 'release-plz/action|MarcoIeni/release-plz' "$TARGET"/.github/workflows/*.y*ml; } && BOT=release-plz
+  # semantic-release publishes to npm by itself (@semantic-release/npm), with no files on the GitHub release unless
+  # @semantic-release/github is given assets: then users install from npm, and latest.json carries notices only
+  if [ "$BOT" = semantic-release ] && cat "$TARGET"/.releaserc* "$TARGET/package.json" 2>/dev/null | grep -q '@semantic-release/npm' \
+     && ! cat "$TARGET"/.releaserc* 2>/dev/null | grep -qE '"?assets"?[[:space:]]*:'; then
+    ASSET=none; ADOPT_NOTE="${ADOPT_NOTE}Installs come from npm: latest.json carries update notices only (ASSET=none). "; fi
+  if [ -n "$BOT" ]; then RELEASE_BY=$BOT; BUILD_WHERE=ci; ADOPT_NOTE="${ADOPT_NOTE}$BOT creates your releases: shipcrate never tags or publishes, release.sh only plans. "; fi
+  [ -n "$FORCE_BY" ] && RELEASE_BY=$FORCE_BY   # sync: the project's own setting, not a guess in an empty folder
   [ "$RELEASE_BY" = shipcrate ] || ADOPT_NOTE="${ADOPT_NOTE}Your release pipeline ($RELEASE_BY) keeps building and publishing; shipcrate adds .github/workflows/shipcrate-manifest.yml for latest.json."
 fi
 
@@ -499,7 +515,18 @@ put() { printf 's|{{%s}}|%s|g\n' "$1" "$(printf '%s' "$2" | sed 's/[\\|&]/\\&/g'
 put PRODUCT "$NAME"; put TOKEN "$TOKEN"; put TYPE "$TYPE"; put LANG "$KLANG"; put REPO "$REPO"; put OWNER "$OWNER"
 put TAP_REPO "$TAP"; put TAP_FILE "$TAP_FILE"; put BINARY "$BINARY"; put BUNDLE_ID "${BUNDLE:-none}"; put ASSET "$ASSET"
 put BUILD_CMD "$BUILD_CMD"; put ARTIFACT "$ARTIFACT"; put VERSION_CMD "$VERSION_CMD"; put BUILD_WHERE "$BUILD_WHERE"
-put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; put TARGETS "$TARGETS"; put KIT_VERSION "$KIT_VERSION"; put RELEASE_BY "$RELEASE_BY"; put ASSET_WINDOWS "${ASSET_WINDOWS:-}"
+put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; # Beta channel: a "channel" release for projects shipcrate releases; for adopted projects the shipcrate-channel branch,
+# so no extra git tag appears (a "channel" tag can win `git describe --tags`, which many builds use for their version).
+if [ "$RELEASE_BY" = shipcrate ]; then BETA_MANIFEST="https://github.com/$REPO/releases/download/channel/beta.json"
+else BETA_MANIFEST="https://raw.githubusercontent.com/$REPO/shipcrate-channel/beta.json"; fi
+put BETA_MANIFEST "$BETA_MANIFEST"
+put NPM_PACKAGE "$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest_meta package 2>/dev/null || echo "$TOKEN")"
+# tag prefix: what the project's own release tags look like (srgn-v0.14.4 → "srgn-v"); "v" by default
+TAG_PREFIX=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '[0-9]+\.[0-9]+\.[0-9]+' | head -20 \
+  | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+.*$//' | sort | uniq -c | sort -rn | awk 'NR==1 {print $2}')
+case "$TAG_PREFIX" in ""|v) TAG_PREFIX=v ;; *[!A-Za-z0-9._/-]*) TAG_PREFIX=v ;; esac
+put TAG_PREFIX "$TAG_PREFIX"
+put TARGETS "$TARGETS"; put KIT_VERSION "$KIT_VERSION"; put RELEASE_BY "$RELEASE_BY"; put ASSET_WINDOWS "${ASSET_WINDOWS:-}"
 
 # --- File list: "template-path target-path" per line.
 LIST=$(cd "$T/common" && find . -type f | sed 's#^\./##' | sort | awk '{print "common/" $0 " " $0}')
@@ -547,7 +574,7 @@ say "shipcrate $KIT_VERSION → $TARGET"
 say "  $NAME ($TYPE, $KLANG) · github.com/$REPO · tap: $TAP · targets: $TARGETS"
 [ -n "$ADOPT_NOTE" ] && say "  adopting: $ADOPT_NOTE"
 [ $DRY = 1 ] && say "  dry run: nothing will be written"
-WROTE=0; SKIPPED=0
+WROTE=0; SKIPPED=0; WLIST=$(mktemp)
 printf '%s\n' "$LIST" | while read -r src dst; do
   out="$TARGET/$dst"
   if [ -e "$out" ]; then
@@ -563,21 +590,29 @@ printf '%s\n' "$LIST" | while read -r src dst; do
   mkdir -p "$(dirname "$out")"
   sed -f "$SED" "$T/$src" | awk -v f="$URLS" '/#SHIPCRATE_URLS/ {while ((getline l < f) > 0) print l; next} {print}' > "$out"
   case "$dst" in *.sh|.githooks/*) chmod 755 "$out" ;; esac
+  echo "$dst" >> "$WLIST"
   say "  wrote               $dst"
 done
-[ $DRY = 1 ] && exit 0
-( cd "$TARGET" && mkdir -p .shipcrate && for f in $(find scripts tests/shipcrate .githooks updater -type f 2>/dev/null | sort); do
-    printf '%s  %s\n' "$( (shasum -a 256 "$f" 2>/dev/null || sha256sum "$f") | cut -d' ' -f1)" "$f"; done > .shipcrate/files.sha256 )
+[ $DRY = 1 ] && { rm -f "$WLIST"; exit 0; }
+# Record only the files shipcrate wrote: files the project already had (skipped above) stay the project's, so a later
+# `shipcrate sync` never mistakes them for shipcrate's and replaces them (found on msh's own scripts/check.sh).
+record() { ( cd "$TARGET" && mkdir -p .shipcrate && { cat .shipcrate/files.sha256 2>/dev/null | awk '{print $2}'; cat "$WLIST"; } | sort -u \
+  | grep -E '^(scripts|tests/shipcrate|\.githooks|updater)/' | while IFS= read -r f; do if [ -f "$f" ]; then
+    printf '%s  %s\n' "$( (shasum -a 256 "$f" 2>/dev/null || sha256sum "$f") | cut -d' ' -f1)" "$f"; fi; done > .shipcrate/files.sha256.new && mv .shipcrate/files.sha256.new .shipcrate/files.sha256 ); }
+record
 # An ES-module Node package ("type": "module") would load updater/*.js as ESM: ship the CommonJS updater as .cjs.
 if [ "$KLANG" = node ] && grep -qE '"type"[[:space:]]*:[[:space:]]*"module"' "$TARGET/package.json" 2>/dev/null && [ -f "$TARGET/updater/update-check.js" ]; then
   ( cd "$TARGET" && mv updater/update-check.js updater/update-check.cjs \
     && sed 's#updater/update-check\.js#updater/update-check.cjs#' tests/shipcrate/update-check.test.js > tests/shipcrate/update-check.test.cjs && rm tests/shipcrate/update-check.test.js )
   say "  ES-module package: updater/update-check.cjs (require it, or: import update from \"./updater/update-check.cjs\")"
-  ( cd "$TARGET" && for f in $(find scripts tests/shipcrate .githooks updater -type f 2>/dev/null | sort); do
-    printf '%s  %s\n' "$( (shasum -a 256 "$f" 2>/dev/null || sha256sum "$f") | cut -d' ' -f1)" "$f"; done > .shipcrate/files.sha256 )
+  printf 'updater/update-check.cjs\ntests/shipcrate/update-check.test.cjs\n' >> "$WLIST"
+  ( cd "$TARGET" && grep -vE '^[0-9a-f]+  (updater/update-check\.js|tests/shipcrate/update-check\.test\.js)$' .shipcrate/files.sha256 > .shipcrate/f.tmp; mv .shipcrate/f.tmp .shipcrate/files.sha256 ); record
 fi
+rm -f "$WLIST"
 # Build output must never be committed (and must not make the tree look dirty before a release).
-if ! grep -qxE '/?dist/?' "$TARGET/.gitignore" 2>/dev/null; then printf 'dist/\n' >> "$TARGET/.gitignore"; say "  added dist/ to       .gitignore"; fi
+if [ -n "$(git -C "$TARGET" ls-files dist 2>/dev/null | head -1)" ]; then
+  say "  • dist/ is tracked in git here: not adding it to .gitignore (shipcrate only writes its own files there)"
+elif ! grep -qxE '/?dist/?' "$TARGET/.gitignore" 2>/dev/null; then printf 'dist/\n' >> "$TARGET/.gitignore"; say "  added dist/ to       .gitignore"; fi
 say ""
 say "Next (the same order /shipcrate:setup follows):"
 if [ "$RELEASE_BY" = shipcrate ]; then say "  1. release.conf: check BUILD_CMD, ARTIFACT and VERSION_CMD match your build."

@@ -40,6 +40,34 @@ packs it), or the program itself with no archive (`ASSET='mycli-{os}-{uarch}'`).
 `--no-adopt` uses shipcrate's own release workflow instead. ES-module Node packages (`"type": "module"`) get the
 updater as `update-check.cjs`.
 
+### Will shipcrate get in the way of your release tool?
+
+It's built not to, and tested on real projects that use dist, GoReleaser, release-please, release-plz,
+semantic-release and their own workflows (only new files are added; the sandbox checks every run):
+
+| What your tool does | What shipcrate does next to it |
+|---|---|
+| builds, names and uploads the files | nothing: `ASSET` just points at your names (`plan` checks them) |
+| creates tags and releases (release-please, release-plz, semantic-release, changesets) | never tags or publishes; `release.sh` only plans |
+| owns the Homebrew tap / Scoop bucket | leaves it alone |
+| its own updater (dist's `NAME-update`) | update notices tell users to run *that* |
+| git hooks (husky, lefthook, pre-commit) | `install-hooks.sh` doesn't take them over; it tells you the one line to add |
+| `git describe --tags` for versions | no extra tags: the beta channel lives on the `shipcrate-channel` branch |
+| your `scripts/` files with the same names | kept as yours, never replaced by `sync` |
+| a tracked `dist/` folder | not added to `.gitignore`; only shipcrate's own files are written there |
+
+Files shipcrate adds: `release.conf`, `scripts/`, `tests/shipcrate/`, `updater/`, `.github/workflows/shipcrate-manifest.yml`,
+and a `CHANGELOG.md`/`SECURITY.md` only if you don't have one. Before anything: `shipcrate audit` (read-only) and
+`shipcrate init --dry-run`.
+
+## See how a project ships today: `shipcrate audit`
+
+`shipcrate audit [DIR]` is read-only and works on any repo, with or without shipcrate. It reports the release
+pipeline it finds, what users download (checksums, signatures, provenance, SBOM), whether installed copies hear about
+updates, release workflow hardening (least-privilege permissions, pinned actions, script injection), dependency
+advisories (cargo audit, govulncheck, npm audit, pip-audit when installed), and exactly what adopting shipcrate would
+add or change. `--md` prints it as Markdown.
+
 ## Your own installer, updater and release script stay yours
 
 shipcrate adds to what a project already has and never replaces it silently. `shipcrate sync` and

@@ -52,7 +52,7 @@ expect(Updater.effectiveRollout(timed, now: t0) == 0, "timed rollout starts at 0
 expect(Updater.effectiveRollout(timed, now: t0.addingTimeInterval(2 * 86400)) == 50, "timed rollout: 50% after 2 of 4 days")
 expect(Updater.effectiveRollout(timed, now: t0.addingTimeInterval(9 * 86400)) == 100, "timed rollout: 100% when done")
 Updater.channel = "beta"
-expect(Updater.manifestURL.absoluteString.hasSuffix("/releases/download/channel/beta.json"), "beta channel URL")
+expect(Updater.manifestURL.absoluteString.hasSuffix("/beta.json"), "beta channel URL (channel release, or the shipcrate-channel branch when adopted)")
 Updater.channel = "stable"
 let annJSON: [String: Any] = ["version": "1.0.0", "announcement": ["id": "a1", "level": "warning", "message": "hi\u{1b}[31m", "url": "javascript:x", "below": "2.0.0"]]
 let annData = try! JSONSerialization.data(withJSONObject: annJSON)

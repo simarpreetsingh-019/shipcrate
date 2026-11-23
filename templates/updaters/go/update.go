@@ -50,6 +50,7 @@ const (
 	manifestEnv = "{{ENV}}_UPDATE_MANIFEST"
 	channelEnv  = "{{ENV}}_CHANNEL"
 	token       = "{{TOKEN}}" // User-Agent and cache folder name
+	betaURL     = "{{BETA_MANIFEST}}" // beta channel ({{ENV}}_CHANNEL=beta): every release, pre-releases included
 	day         = 24 * time.Hour
 )
 
@@ -177,7 +178,7 @@ func DefaultPolicy() Policy {
 	}
 	manifest := "https://github.com/" + Repo + "/releases/latest/download/latest.json"
 	if os.Getenv(channelEnv) == "beta" {
-		manifest = "https://github.com/" + Repo + "/releases/download/channel/beta.json"
+		manifest = betaURL
 	}
 	return Policy{Manifest: manifest, URLPrefix: "https://github.com/" + Repo + "/releases/download/",
 		LivePrefix: "https://raw.githubusercontent.com/" + Repo + "/shipcrate-channel/"}

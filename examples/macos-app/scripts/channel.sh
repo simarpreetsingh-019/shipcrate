@@ -14,7 +14,11 @@ if ! gh release view channel --repo "$REPO" >/dev/null 2>&1; then
   gh release create channel --repo "$REPO" --prerelease --title "Update channels" \
     --notes "Pointers for the beta update channel (beta.json). Not a release: download from the real releases." >/dev/null
 fi
-if [ "$(live_mode)" = branch ]; then
+if [ "${RELEASE_BY:-shipcrate}" != shipcrate ]; then
+  # adopted pipelines: beta.json lives on the shipcrate-channel branch only (no "channel" release, so no git tag that
+  # could become `git describe --tags` for their builds)
+  live_put "$W/beta.json" beta.json && echo "✓ beta channel updated ($LIVE_BRANCH branch)"
+elif [ "$(live_mode)" = branch ]; then
   # immutable releases: beta.json in the channel release is a fixed pointer to the editable copy on the branch
   live_put "$W/beta.json" beta.json || exit 1
   if ! gh release download channel --repo "$REPO" --pattern beta.json --output - 2>/dev/null | grep -q '"live"'; then

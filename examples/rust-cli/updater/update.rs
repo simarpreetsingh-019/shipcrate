@@ -41,6 +41,8 @@ const MANIFEST_ENV: &str = "HELLO_SHIP_UPDATE_MANIFEST";
 const CHANNEL_ENV: &str = "HELLO_SHIP_CHANNEL";
 const CACHE_DIR: &str = "hello-ship";
 const USER_AGENT: &str = "hello-ship-update-check";
+/// Beta channel (HELLO_SHIP_CHANNEL=beta): every release, pre-releases included.
+const BETA_MANIFEST: &str = "https://github.com/you/hello-ship/releases/download/channel/beta.json";
 /// Your brand on the notice (optional). Used for normal updates; security, required and pulled-version notices keep
 /// fixed wording. Placeholders: {binary} {version} {current} {command} {page}.
 pub const NOTICE_TEMPLATE: &str = ""; // e.g. "✨ {binary} {version} is out (you have {current}) · run {command}"
@@ -607,7 +609,7 @@ pub fn platform_key() -> String {
 
 pub fn default_manifest_url() -> String {
     if env::var(CHANNEL_ENV).map(|c| c == "beta").unwrap_or(false) {
-        format!("https://github.com/{REPO}/releases/download/channel/beta.json")
+        BETA_MANIFEST.to_string()
     } else {
         format!("https://github.com/{REPO}/releases/latest/download/latest.json")
     }
@@ -831,9 +833,18 @@ pub fn is_cargo_install() -> bool {
     current_exe().map(|p| p.to_string_lossy().replace('\\', "/").contains("/.cargo/bin/")).unwrap_or(false)
 }
 
+/// dist's own updater program (`NAME-update`, from `install-updater = true`) next to this binary: use it, so
+/// shipcrate never talks over the installer that put this copy here.
+pub fn dist_updater() -> Option<PathBuf> {
+    let exe = current_exe().ok()?;
+    let u = exe.with_file_name(format!("{BINARY}-update{}", env::consts::EXE_SUFFIX));
+    u.is_file().then_some(u)
+}
+
 /// The command that updates this copy, for the way it was installed.
 pub fn how() -> String {
     if is_homebrew() { format!("brew upgrade {BINARY}") }
+    else if dist_updater().is_some() { format!("{BINARY}-update") }
     else if is_cargo_install() { format!("cargo install {BINARY}") }
     else { format!("{BINARY} upgrade") }
 }
@@ -856,7 +867,7 @@ pub fn sha256_file(path: &Path) -> Option<String> {
 
 /// `upgrade`: download, verify the checksum, swap atomically, keep the previous binary for `--rollback`.
 pub fn upgrade(current: &str, rollback: bool) -> Result<String, String> {
-    if is_homebrew() || is_cargo_install() {
+    if is_homebrew() || is_cargo_install() || dist_updater().is_some() {
         return Err(format!("installed with a package manager: run `{}`", how()));
     }
     upgrade_at(&current_exe()?, current, rollback, &Policy::from_env())

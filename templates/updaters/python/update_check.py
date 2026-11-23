@@ -27,6 +27,7 @@ OPT_OUT = "{{ENV}}_NO_UPDATE_CHECK"
 MANIFEST_ENV = "{{ENV}}_UPDATE_MANIFEST"
 CHANNEL_ENV = "{{ENV}}_CHANNEL"
 TOKEN = "{{TOKEN}}"  # User-Agent and cache folder name
+BETA_MANIFEST = "{{BETA_MANIFEST}}"  # beta channel ({{ENV}}_CHANNEL=beta): every release, pre-releases included
 # Your brand on the notice (optional). The template is used for normal updates; security, required and pulled-version
 # notices keep fixed wording. Placeholders: {binary} {version} {current} {command} {page}.
 NOTICE_TEMPLATE = ""  # e.g. "✨ {binary} {version} is out (you have {current}) · run {command}"
@@ -91,7 +92,7 @@ class Policy:
             manifest, url_prefix = env, loopback_origin(env)
             self.local = url_prefix
         beta = os.environ.get(CHANNEL_ENV) == "beta"
-        self.manifest = manifest or (f"https://github.com/{REPO}/releases/download/channel/beta.json" if beta
+        self.manifest = manifest or (BETA_MANIFEST if beta
                                      else f"https://github.com/{REPO}/releases/latest/download/latest.json")
         self.url_prefix = url_prefix or f"https://github.com/{REPO}/releases/download/"
         self.allow_file = allow_file  # tests only

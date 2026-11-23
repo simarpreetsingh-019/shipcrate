@@ -29,6 +29,8 @@ const OPT_OUT = "{{ENV}}_NO_UPDATE_CHECK";
 const MANIFEST_ENV = "{{ENV}}_UPDATE_MANIFEST";
 const CHANNEL_ENV = "{{ENV}}_CHANNEL";
 const TOKEN = "{{TOKEN}}";   // User-Agent and cache folder name
+let BETA_MANIFEST = "{{BETA_MANIFEST}}";   // beta channel ({{ENV}}_CHANNEL=beta): every release, pre-releases included
+let PACKAGE = "{{NPM_PACKAGE}}";   // the npm package name (may be scoped: @org/tool), for `npm install -g`
 // Your brand on the notice (optional). The template is used for normal updates; security, required and pulled-version
 // notices keep fixed wording. Placeholders: {binary} {version} {current} {command} {page}.
 let NOTICE_TEMPLATE = "";    // e.g. "✨ {binary} {version} is out (you have {current}) · run {command}"
@@ -83,7 +85,7 @@ function policy(opts = {}) {
   if (local) return { manifest: env, urlPrefix: local, allowFile: false, local };
   return {
     manifest: opts.manifest || (custom ? env : process.env[CHANNEL_ENV] === "beta"
-      ? `https://github.com/${REPO}/releases/download/channel/beta.json`
+      ? BETA_MANIFEST
       : `https://github.com/${REPO}/releases/latest/download/latest.json`),
     urlPrefix: opts.urlPrefix || (custom ? "https://" : `https://github.com/${REPO}/releases/download/`),
     allowFile: Boolean(opts.allowFile), // tests only
@@ -200,7 +202,7 @@ const cacheFile = () => path.join(process.env.XDG_CACHE_HOME || process.env.LOCA
 const exePath = () => fs.realpathSync(process.argv[1] || process.execPath);
 const isHomebrew = () => /\/Cellar\/|\/homebrew\/|\/linuxbrew\//.test(exePath());
 const isNpm = () => /node_modules/.test(exePath());
-const how = () => (isHomebrew() ? `brew upgrade ${BINARY}` : isNpm() ? `npm install -g ${BINARY}@latest` : `${BINARY} upgrade`);
+const how = () => (isHomebrew() ? `brew upgrade ${BINARY}` : isNpm() ? `npm install -g ${PACKAGE || BINARY}@latest` : `${BINARY} upgrade`);
 
 // The manifest, fetched at most once a day. null when checks aren't allowed.
 async function latestCached() {

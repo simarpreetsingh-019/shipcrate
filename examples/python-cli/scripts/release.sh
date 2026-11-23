@@ -48,6 +48,12 @@ die() { say "✗ $*"; exit 1; }
 # In a dry run, guardrail failures are reported but don't stop the preview.
 guard() { if [ $DRY = 1 ]; then STOPS=$((STOPS+1)); say "• ($([ $PLAN = 1 ] && echo plan || echo dry run)) would stop: $*"; else die "$*"; fi; }
 
+# A release bot (release-please, semantic-release, changesets) owns tagging and publishing here: plan only.
+case "${RELEASE_BY:-shipcrate}" in release-please|semantic-release|changesets|release-plz)
+  if [ $PLAN = 0 ] && [ $DRY = 0 ]; then
+    die "$RELEASE_BY creates this project's releases: shipcrate doesn't tag or publish here. Merge its release PR (or let it run); .github/workflows/shipcrate-manifest.yml adds latest.json when the release is published. Rollout, yank, min-version and announce work as usual."
+  fi ;;
+esac
 # One release at a time from this folder (two terminals or agents releasing at once would race).
 if [ $DRY = 0 ]; then
   LOCK="$(git rev-parse --git-dir 2>/dev/null || echo .)/shipcrate-release.lock"; HOST=$(hostname 2>/dev/null || echo here)
@@ -155,7 +161,7 @@ if [ $PLAN = 1 ]; then
   row Rollout "$RO"
   row Security "$([ -n "$FLAGS" ] && echo 'yes: every copy is told, whatever the rollout' || echo no)"
   row Required "$([ -n "$MIN_VERSION" ] && echo "copies before $MIN_VERSION must update$([ $SET_MIN = 1 ] && echo ' (new: saved to release.conf)')" || echo none)"
-  row Beta "channel/beta.json updated (beta users get every release)"
+  row Beta "$([ "${RELEASE_BY:-shipcrate}" = shipcrate ] && echo 'channel/beta.json updated (beta users get every release)' || echo "beta.json on the $LIVE_BRANCH branch (no extra git tag)")"
   row "Live data" "$([ "$(live_mode)" = branch ] && echo "immutable releases: rollout, announcements, yank and beta live on the $LIVE_BRANCH branch" || echo "latest.json in the release (rollout, announce and yank re-upload it)")"
   if [ "$TAP_REPO" = none ]; then TP="none (TAP_REPO=none)"
   elif [ $PRE = 1 ]; then TP="$TAP_REPO unchanged (pre-release)"

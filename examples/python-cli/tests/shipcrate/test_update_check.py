@@ -163,7 +163,7 @@ class RolloutAndYank(unittest.TestCase):
     def test_beta_channel_url(self):
         os.environ[u.CHANNEL_ENV] = "beta"
         try:
-            self.assertTrue(u.Policy().manifest.endswith("/releases/download/channel/beta.json"))
+            self.assertTrue(u.Policy().manifest.endswith("/beta.json"))  # channel release, or the branch when adopted
         finally:
             del os.environ[u.CHANNEL_ENV]
         self.assertTrue(u.Policy().manifest.endswith("/releases/latest/download/latest.json"))

@@ -9,7 +9,7 @@ set -eu
 cd "$(dirname "$0")/.."
 . ./release.conf; . scripts/lib.sh
 TAG="${1:?usage: adopt-manifest.sh <tag> [--no-upload]}"; UPLOAD=1; [ "${2:-}" = --no-upload ] && UPLOAD=0
-V="${TAG#v}"; export V
+V="${TAG#"${TAG_PREFIX:-v}"}"; export V   # srgn-v0.14.4 with TAG_PREFIX=srgn-v → 0.14.4
 die() { echo "✗ $*"; exit 1; }
 PRE=0; case "$V" in *-*) PRE=1 ;; esac
 WANT=""; [ "$ASSET" = none ] || for t in $TARGETS; do WANT="$WANT $(asset_for "$t")"; done   # none: notices only (npm, PyPI…)
@@ -22,7 +22,8 @@ while :; do
   i=$((i+1)); [ $i -lt $max ] || die "these files never appeared on $TAG:$missing (ASSET in release.conf must match the names your pipeline publishes: {target} {triple} {tag})"
   sleep 15
 done
-rm -rf dist && mkdir -p dist/dl
+# only shipcrate's own files in dist/ (a project may keep its own build output there)
+mkdir -p dist && rm -rf dist/dl && rm -f dist/*.sha256 dist/latest.json dist/latest.json.sig dist/SHA256SUMS dist/notes.md && mkdir -p dist/dl
 # one checksum list for all files (GoReleaser's NAME_VERSION_checksums.txt, SHA256SUMS, dist's sha256.sum)
 LIST=$(printf '%s\n' "$have" | grep -E '(checksums\.txt|^SHA256SUMS|^sha256\.sum)$' | head -1 || true)
 [ -n "$LIST" ] && gh release download "$TAG" --repo "$REPO" --pattern "$LIST" --output dist/dl/sums.txt --clobber >/dev/null 2>&1 || LIST=""

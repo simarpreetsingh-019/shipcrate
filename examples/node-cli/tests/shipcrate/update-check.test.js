@@ -54,7 +54,7 @@ test("rollout, yank, security, beta channel", () => {
   assert.ok(u.isRequired(req, "1.4.9") && !u.isRequired(req, "2.0.0"));
   assert.match(u.noticeLine(req, "1.4.9"), /UPDATE REQUIRED.*minimum 1\.5\.0/);
   process.env["HELLO_NODE_CHANNEL"] = "beta";
-  try { assert.match(u.policy().manifest, /\/releases\/download\/channel\/beta\.json$/); } finally { delete process.env["HELLO_NODE_CHANNEL"]; }
+  try { assert.match(u.policy().manifest, /\/beta\.json$/); } finally { delete process.env["HELLO_NODE_CHANNEL"]; }
 });
 
 test("immutable releases: live pointer, this repo's channel branch only, one hop", async () => {

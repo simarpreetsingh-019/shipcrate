@@ -12,9 +12,10 @@ IMMUTABLE_RELEASES="${_IR:-${IMMUTABLE_RELEASES:-auto}}"
 MIN_VERSION="${_MV:-${MIN_VERSION:-}}"
 V="${1:?usage: manifest.sh <version> [--security]}"; SEC=false; [ "${2:-}" = --security ] && SEC=true
 grep -qi '\[security\]' dist/notes.md 2>/dev/null && SEC=true
-BASE="https://github.com/$REPO/releases/download/v$V"
+TG="${TAG_PREFIX:-v}$V"   # the git tag (TAG_PREFIX: "v", or e.g. "srgn-v" for tools that prefix the package name)
+BASE="https://github.com/$REPO/releases/download/$TG"
 {
-  printf '{\n  "schema": 1,\n  "name": %s,\n  "version": "%s",\n  "tag": "v%s",\n' "$(printf '%s' "$PRODUCT" | json_string)" "$V" "$V"
+  printf '{\n  "schema": 1,\n  "name": %s,\n  "version": "%s",\n  "tag": "%s",\n' "$(printf '%s' "$PRODUCT" | json_string)" "$V" "$TG"
   printf '  "published": "%s",\n  "security": %s,\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$SEC"
   # staged rollout: only N% of copies are offered the update (ROLLOUT=N); 100 = everyone
   case "${ROLLOUT:-100}" in 100|"") ;; *) printf '  "rollout": %s,\n' "$ROLLOUT" ;; esac
@@ -28,7 +29,7 @@ BASE="https://github.com/$REPO/releases/download/v$V"
   fi
   # immutable releases: this file can't change later, so point apps at the editable copy (shipcrate-channel branch)
   [ "$(live_mode)" = branch ] && printf '  "live": "%s",\n' "$(live_url latest.json)"
-  printf '  "page": "https://github.com/%s/releases/tag/v%s",\n' "$REPO" "$V"
+  printf '  "page": "https://github.com/%s/releases/tag/%s",\n' "$REPO" "$TG"
   printf '  "notes": %s,\n  "assets": {' "$( (cat dist/notes.md 2>/dev/null || true) | json_string)"
   sep=""
   for t in $TARGETS; do

@@ -77,7 +77,7 @@ final class Updater: ObservableObject {
     /// and add that host to `allowedHosts`.
     static var manifestURL: URL {
         get { manifestOverride ?? envManifest ?? URL(string: channel == "beta"
-            ? "https://github.com/{{REPO}}/releases/download/channel/beta.json"
+            ? "{{BETA_MANIFEST}}"
             : "https://github.com/{{REPO}}/releases/latest/download/latest.json")! }
         set { manifestOverride = newValue }
     }

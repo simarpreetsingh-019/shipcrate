@@ -167,6 +167,42 @@ sh bin/shipcrate init "$AN" --yes --type cli --lang node --repo o/nt --tap none 
 grep -q "^ASSET='none'" "$AN/release.conf" && [ -f "$AN/updater/update-check.cjs" ] && [ ! -f "$AN/updater/update-check.js" ] && ( cd "$AN" && git init -q && sh tests/shipcrate/run.sh >/dev/null 2>&1 ) \
   && ok "npm-only ES-module package: notices only (ASSET=none), updater as .cjs, shipped tests pass" || bad "npm-only / ESM package"
 ( cd "$AN" && sh "$K/bin/shipcrate" sync --allow-dev --yes --dry-run 2>&1 | grep -qE '^\s+[+~✎] ' ) && bad "sync wants to change a fresh ESM project" || ok "sync keeps the .cjs updater"
+# Sitting next to other tools must not change how they work (non-interference)
+grep -q 'raw.githubusercontent.com/o/xl/shipcrate-channel/beta.json' "$AD/updater/update.rs" && ! grep -rq 'releases/download/channel/beta.json' "$AD/updater" \
+  && ok "adopted: beta channel on a branch, no 'channel' git tag (it can win git describe --tags)" || bad "adopted project still uses the channel release"
+AH="$WORK/ad-husky"; mkdir -p "$AH/.husky"; ( cd "$AH" && git init -q && git config core.hooksPath .husky/_ )
+sh bin/shipcrate init "$AH" --yes --name ah --type cli --lang node --repo o/ah --tap none >/dev/null
+( cd "$AH" && sh scripts/install-hooks.sh >/dev/null ) ; [ "$(git -C "$AH" config core.hooksPath)" = .husky/_ ] && ok "install-hooks leaves husky (core.hooksPath) alone" || bad "install-hooks took over husky's hooks"
+AT="$WORK/ad-dist-tracked"; mkdir -p "$AT/dist"; echo x > "$AT/dist/app.js"; ( cd "$AT" && git init -q && git add dist && git -c user.email=t@x -c user.name=t commit -qm d )
+sh bin/shipcrate init "$AT" --yes --name at --type cli --lang node --repo o/at --tap none >/dev/null
+! grep -qxE '/?dist/?' "$AT/.gitignore" 2>/dev/null && ok "a tracked dist/ isn't added to .gitignore" || bad "dist/ ignored although it's tracked"
+AB="$WORK/ad-bot"; mkdir -p "$AB/.github/workflows"; printf '{}\n' > "$AB/release-please-config.json"; printf '{\n  "name": "ab",\n  "version": "1.2.0"\n}\n' > "$AB/package.json"
+sh bin/shipcrate init "$AB" --yes --type cli --lang node --repo o/ab --tap none >/dev/null
+grep -q "^RELEASE_BY='release-please'" "$AB/release.conf" && ( cd "$AB" && git init -q && sh scripts/release.sh 1.3.0 --yes 2>&1 | grep -q "creates this project's releases" ) \
+  && ok "release bot (release-please): shipcrate never tags or publishes" || bad "release bot not respected"
+# A project's own scripts/check.sh (kept by init) must never be claimed by shipcrate and replaced by sync (found on msh)
+AO="$WORK/own-scripts"; mkdir -p "$AO/scripts"; printf '#!/bin/sh\necho mine\n' > "$AO/scripts/check.sh"
+sh bin/shipcrate init "$AO" --yes --name ao --type cli --lang python --repo o/ao --tap none >/dev/null
+! grep -q ' scripts/check.sh$' "$AO/.shipcrate/files.sha256" && ( cd "$AO" && git init -q && sh "$K/bin/shipcrate" sync --allow-dev --yes >/dev/null 2>&1 ) && grep -q 'echo mine' "$AO/scripts/check.sh" \
+  && ok "init doesn't claim a project's own files; sync keeps them" || bad "sync replaced the project's own scripts/check.sh"
+# Prefixed release tags (release-please: srgn-v0.14.4), scoped npm packages, semantic-release publishing to npm
+AP="$WORK/ad-prefix"; mkdir -p "$AP"; printf '[package]\nname = "srgn"\nversion = "0.14.4"\n' > "$AP/Cargo.toml"; printf '{}\n' > "$AP/release-please-config.json"
+( cd "$AP" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m a && git tag srgn-v0.14.3 && git tag srgn-v0.14.4 )
+sh bin/shipcrate init "$AP" --yes --type cli --lang rust --repo o/srgn --tap none >/dev/null
+( cd "$AP" && . ./release.conf && . scripts/lib.sh && [ "$TAG_PREFIX" = srgn-v ] && V=0.14.4 && ASSET='s-{tag}.tgz' && [ "$(asset_for linux-x64)" = s-srgn-v0.14.4.tgz ] ) \
+  && ok "tag prefix from the project's tags (srgn-v0.14.4 → TAG_PREFIX=srgn-v)" || bad "TAG_PREFIX not detected"
+AS="$WORK/ad-scoped"; mkdir -p "$AS"; printf '{\n  "name": "@org/tool",\n  "version": "1.0.0",\n  "release": { "plugins": ["@semantic-release/npm"] }\n}\n' > "$AS/package.json"
+sh bin/shipcrate init "$AS" --yes --type cli --lang node --repo o/tool --tap none >/dev/null
+grep -q "^PRODUCT='tool'" "$AS/release.conf" && grep -q "^ASSET='none'" "$AS/release.conf" && grep -q "^RELEASE_BY='semantic-release'" "$AS/release.conf" && grep -q 'PACKAGE = "@org/tool"' "$AS/updater/update-check.js" \
+  && ok "scoped npm package + semantic-release: name 'tool', npm install -g @org/tool, notices only" || bad "scoped npm / semantic-release: $(grep -E '^(PRODUCT|ASSET|RELEASE_BY)=' "$AS/release.conf" | tr '\n' ' ')"
+# shipcrate audit: read-only report on any repo
+AU="$WORK/audit"; mkdir -p "$AU/.github/workflows"; printf '[package]\nname = "au"\nversion = "1.0.0"\n' > "$AU/Cargo.toml"
+printf 'on:\n  push:\n    tags: ["v*"]\njobs:\n  r:\n    steps:\n      - uses: someone/action@v1\n' > "$AU/.github/workflows/release.yml"
+( cd "$AU" && git init -q && git add -A && git -c user.email=t@x -c user.name=t commit -qm a )
+out=$(cd "$AU" && sh "$K/bin/shipcrate" audit 2>&1); md=$(cd "$AU" && sh "$K/bin/shipcrate" audit --md 2>&1)
+printf '%s' "$out" | grep -q 'not pinned to a commit' && printf '%s' "$out" | grep -q 'no top-level permissions' && printf '%s' "$out" | grep -q 'changes none of yours' \
+  && printf '%s' "$md" | grep -q '^## shipcrate audit: au' && [ -z "$(git -C "$AU" status --porcelain)" ] \
+  && ok "audit: finds workflow gaps, says adopting changes none of their files, Markdown, read-only" || bad "audit: $(printf '%s' "$out" | tail -3)"
 ANO="$WORK/ad-no"; mkdir -p "$ANO"; cp "$AD/Cargo.toml" "$AD/dist-workspace.toml" "$ANO/"
 sh bin/shipcrate init "$ANO" --yes --no-adopt --type cli --lang rust --repo o/xl >/dev/null
 grep -q "^RELEASE_BY='shipcrate'" "$ANO/release.conf" && [ -f "$ANO/.github/workflows/release.yml" ] && ok "--no-adopt keeps shipcrate's own release workflow" || bad "--no-adopt ignored"
