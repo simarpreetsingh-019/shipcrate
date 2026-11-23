@@ -105,6 +105,9 @@ echo "# edit" >> "$WF/.github/workflows/ci.yml"
 ( cd "$WF" && sh "$K/bin/shipcrate" workflows --write >/dev/null 2>&1 && sh "$K/bin/shipcrate" workflows --check >/dev/null 2>&1 ) && ok "workflows --write regenerates them" || bad "workflows --write didn't fix the drift"
 ( cd "$SN" && sh "$K/bin/shipcrate" sync --allow-dev --yes --dry-run 2>&1 | grep -q 'Dry run' ) && ok "sync still generates (shared generate)" || bad "sync broke"
 
+# doctor must not count shipcrate's own updater file as "wired into your code" (found on agourlay/dlm).
+( cd "$WF" && git init -q 2>/dev/null; sh "$K/bin/shipcrate" doctor 2>&1 | grep -q 'update check not wired' ) && ok "doctor: a fresh project isn't 'wired' just because updater/ exists" || bad "doctor: false 'update check wired'"
+
 # webhook-test.sh: valid sample bodies, a valid Postman collection, and a full run against the demo receiver.
 WH="$WORK/wh"; mkdir -p "$WH"; sh bin/shipcrate init "$WH" --yes --name wh --type cli --lang python --repo e/wh >/dev/null
 okj=1; for e in release security announcement yank; do (cd "$WH" && sh scripts/webhook-test.sh --print $e) | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null || okj=0; done

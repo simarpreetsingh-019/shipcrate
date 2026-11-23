@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed (found by adopting shipcrate on an outside project, agourlay/dlm, in a private sandbox)
+- **First shipcrate release of an existing project was blocked** by rules meant for projects whose users already run the updater: "beta first", "update-path test" and "keep download names" (dlm puts the version in its file names). Beta-first and the update-path test now apply only when installed copies update themselves (the last release was made with shipcrate, or its code had its own updater, as Thermo's did), and old file names with the version in them may change. `plan` says when it's the first release with update checks.
+- **Rust updater:** no "never used" warnings when only `notify` is wired, and clean under `clippy -D warnings` on edition 2024 too.
+- **Update advice matches the install:** a `cargo install` copy is told `cargo install NAME`, not an `upgrade` command it may not have.
+- **`doctor`** said "update check wired into your code" when only shipcrate's own updater file mentioned it.
+
 ### Added
 - **`shipcrate sync --take FILE`** (repeatable): use shipcrate's version of a file you edited, with no question, so agents and scripts can do it too (before: `sync --show FILE | patch -p0`). Works for files outside shipcrate's folders too (`install.sh`, workflows). Paths outside the project are refused; your version stays in git history. Found while testing 0.6.0 on Thermo and msh.
 - **Settings from the project's own manifest** (learned from dist): `init` takes the name and description from Cargo.toml, pyproject.toml or package.json, and Rust and Python projects get `VERSION_CMD='auto'`: shipcrate writes the release version into the manifest itself (only the `[package]`/`[project]` version, never a dependency's). `doctor` says when the manifest's version is behind the last release. Existing `VERSION_CMD` commands keep working.

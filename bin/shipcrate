@@ -76,7 +76,8 @@ doctor() {
   fi
   [ -e "$ARTIFACT" ] && ok "build output found ($ARTIFACT)" || printf '  • build output %s not built yet (run: %s)\n' "$ARTIFACT" "$BUILD_CMD"
   grep -Eq '^## \[?v?[0-9]' CHANGELOG.md 2>/dev/null && ok "CHANGELOG has versions" || no "CHANGELOG.md has no version sections" "shipcrate changelog --write"
-  if grep -rqsE 'update::notify|update_check\.notify|update\.notify|Updater\.shared|UpdateButton' --include='*.rs' --include='*.py' --include='*.js' --include='*.ts' --include='*.swift' . 2>/dev/null; then ok "update check wired into the code"
+  if grep -rlsE 'update::notify|update_check\.notify|update\.notify|Updater\.shared|UpdateButton' --include='*.rs' --include='*.py' --include='*.js' --include='*.ts' --include='*.swift' . 2>/dev/null \
+     | grep -vE '^\./(updater|tests/shipcrate|node_modules|target|\.build)/' | grep -q .; then ok "update check wired into the code"
   else no "update check not wired into your code yet" "see the comment at the top of the file in updater/"; fi
   if grep -q "^PUBLIC_KEY='[A-Za-z0-9+/=]\{40,\}'" release.conf 2>/dev/null; then ok "signed updates on"; else printf '  • signed updates off (recommended): shipcrate keygen\n'; fi
   if [ "$TAP_REPO" != none ]; then gh repo view "$TAP_REPO" >/dev/null 2>&1 && ok "Homebrew tap $TAP_REPO exists" || no "Homebrew tap $TAP_REPO doesn't exist yet" "gh repo create $TAP_REPO --public (the first release fills it)"; fi

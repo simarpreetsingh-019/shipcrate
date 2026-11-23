@@ -22,6 +22,8 @@
 //! Staged rollouts (`"rollout": N`, or growing over `"rollout_days"`) pulled versions (`"yanked"`) and required updates (`"min_version"`) are handled for you.
 //! A mirror or your own update server: set `{{ENV}}_UPDATE_MANIFEST=https://…/latest.json` (same format).
 
+#![allow(dead_code)] // you may wire only part of it (notify without upgrade); no warnings either way
+
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -598,7 +600,7 @@ pub fn is_newer(a: &str, b: &str) -> bool {
 
 /// This machine's target key in latest.json, e.g. "macos-arm64", "linux-x64", "windows-x64".
 pub fn platform_key() -> String {
-    let os = match env::consts::OS { "macos" => "macos", "windows" => "windows", "linux" => "linux", o => o };
+    let os = env::consts::OS; // "macos", "windows", "linux"
     let arch = match env::consts::ARCH { "aarch64" => "arm64", "x86_64" => "x64", a => a };
     format!("{os}-{arch}")
 }
@@ -731,10 +733,8 @@ fn latest_cached() -> Option<Latest> {
         return None;
     }
     let path = cache_file()?;
-    if let Some((stamp, l)) = fs::read_to_string(&path).ok().as_deref().and_then(from_cache) {
-        if now().saturating_sub(stamp) < DAY {
-            return l;
-        }
+    if let Some((_, l)) = fs::read_to_string(&path).ok().as_deref().and_then(from_cache).filter(|(stamp, _)| now().saturating_sub(*stamp) < DAY) {
+        return l;
     }
     let l = fetch_latest(&Policy::from_env());
     if let Some(dir) = path.parent() {
@@ -794,7 +794,7 @@ pub fn notify(current: &str) {
 }
 
 pub fn notice_line(l: &Latest, current: &str) -> String {
-    let how = if is_homebrew() { format!("brew upgrade {BINARY}") } else { format!("{BINARY} upgrade") };
+    let how = how();
     if l.is_yanked(current) {
         format!("⚠️  {BINARY} {current} was pulled by its publisher. Run `{how}` to move to {} · {}", l.version, l.page)
     } else if l.is_required(current) {
@@ -826,6 +826,18 @@ fn current_exe() -> Result<PathBuf, String> {
     env::current_exe().and_then(|p| p.canonicalize()).map_err(|e| format!("can't find this executable: {e}"))
 }
 
+/// Installed with `cargo install`: cargo owns the binary, so that's how to update it.
+pub fn is_cargo_install() -> bool {
+    current_exe().map(|p| p.to_string_lossy().replace('\\', "/").contains("/.cargo/bin/")).unwrap_or(false)
+}
+
+/// The command that updates this copy, for the way it was installed.
+pub fn how() -> String {
+    if is_homebrew() { format!("brew upgrade {BINARY}") }
+    else if is_cargo_install() { format!("cargo install {BINARY}") }
+    else { format!("{BINARY} upgrade") }
+}
+
 pub fn is_homebrew() -> bool {
     current_exe().map(|p| { let s = p.to_string_lossy(); s.contains("/Cellar/") || s.contains("/homebrew/") || s.contains("/linuxbrew/") }).unwrap_or(false)
 }
@@ -844,8 +856,8 @@ pub fn sha256_file(path: &Path) -> Option<String> {
 
 /// `upgrade`: download, verify the checksum, swap atomically, keep the previous binary for `--rollback`.
 pub fn upgrade(current: &str, rollback: bool) -> Result<String, String> {
-    if is_homebrew() {
-        return Err(format!("installed with Homebrew: run `brew upgrade {BINARY}`"));
+    if is_homebrew() || is_cargo_install() {
+        return Err(format!("installed with a package manager: run `{}`", how()));
     }
     upgrade_at(&current_exe()?, current, rollback, &Policy::from_env())
 }

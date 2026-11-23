@@ -88,7 +88,17 @@ if [ -n "$LAST_STABLE" ]; then
   SC=$(git diff --name-only "$LAST_STABLE"..HEAD -- updater scripts tests/shipcrate $MARKED 2>/dev/null | tr '\n' ' ')
   [ "$(git show "$LAST_STABLE:release.conf" 2>/dev/null | grep '^SHIPCRATE_VERSION=')" != "$(grep '^SHIPCRATE_VERSION=' release.conf)" ] && SC="$SC release.conf(SHIPCRATE_VERSION)"
 fi
-if [ -n "$SC" ] && [ $PRE = 0 ]; then
+# Do installed copies update themselves? Yes if the last stable release was made with shipcrate (release.conf at that
+# tag) or its code already had an updater of its own (source reading latest.json or GitHub's latest release, as
+# Thermo's did before shipcrate). A project adopting shipcrate without one has no update path to protect yet.
+HAS_COPIES=0
+if [ -n "$LAST_STABLE" ]; then
+  if git cat-file -e "$LAST_STABLE:release.conf" 2>/dev/null \
+     || git grep -qE 'latest\.json|releases/latest' "$LAST_STABLE" -- '*.swift' '*.rs' '*.py' '*.js' '*.ts' '*.go' ':!updater/' ':!scripts/' ':!tests/' 2>/dev/null
+  then HAS_COPIES=1
+  else say "• $LAST_STABLE has no updater: this is the first release with update checks (no installed copies to protect yet)"; fi
+fi
+if [ -n "$SC" ] && [ $PRE = 0 ] && [ $HAS_COPIES = 1 ]; then
   say "• shipcrate's code or the updater changed since $LAST_STABLE: $SC"
   if [ $SKIP_BETA = 0 ] && [ -z "$(git tag -l "v$V-*")" ]; then
     guard "release a beta of this version to testers first: sh scripts/release.sh $V-beta.1   (or --skip-beta)"
@@ -106,6 +116,7 @@ fi
 if [ -n "$LAST_STABLE" ] && [ $RENAMED = 0 ] && command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
   WANT=""; for t in $TARGETS; do a=$(asset_for "$t"); WANT="$WANT $a $a.sha256"; done
   for n in $(gh release view "$LAST_STABLE" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null); do
+    case "$n" in *"${LAST_STABLE#v}"*) continue ;; esac   # a name with the version in it changes every release: nothing depends on it
     case "$n" in *.tar.gz|*.tgz|*.zip|*.tar.gz.sha256|*.zip.sha256|*.tgz.sha256) case " $WANT " in *" $n "*) ;; *) guard "$LAST_STABLE had $n, but this release won't: older copies would break (--allow-renamed-assets if you really mean it)" ;; esac ;; esac
   done
 fi
