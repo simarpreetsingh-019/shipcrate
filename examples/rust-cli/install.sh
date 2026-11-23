@@ -61,7 +61,15 @@ if [ "$TYPE" = app ]; then
   xattr -dr com.apple.quarantine "$DEST/$N" 2>/dev/null || true
   say "✓ Installed to $DEST/$N"; [ -n "${NO_OPEN:-}" ] || open "$DEST/$N"
 else
-  mkdir -p "$TMP/x"; tar -xzf "$TMP/$ASSET" -C "$TMP/x" || fail "couldn't unpack."
+  mkdir -p "$TMP/x"
+  case "$ASSET" in
+    *.tar.gz|*.tgz|*.tar.xz|*.zip) tar -xf "$TMP/$ASSET" -C "$TMP/x" || fail "couldn't unpack." ;;   # bsdtar/GNU tar read gz, xz (and zip on macOS)
+    *) cp "$TMP/$ASSET" "$TMP/x/$BINARY" ;;                                                       # the program itself, no archive
+  esac
+  # the program at the top, or one folder down (dist and others pack NAME-TARGET/NAME); exactly one, never a link
+  if [ ! -f "$TMP/x/$BINARY" ]; then
+    set -- "$TMP"/x/*/"$BINARY"; [ $# = 1 ] && [ -f "$1" ] && [ ! -L "$1" ] && mv "$1" "$TMP/x/$BINARY"
+  fi
   [ -f "$TMP/x/$BINARY" ] && [ ! -L "$TMP/x/$BINARY" ] || fail "no $BINARY inside the archive."
   DEST="${INSTALL_DIR:-}"; if [ -z "$DEST" ]; then if [ -w /usr/local/bin ]; then DEST=/usr/local/bin; else DEST="$HOME/.local/bin"; fi; fi
   mkdir -p "$DEST"

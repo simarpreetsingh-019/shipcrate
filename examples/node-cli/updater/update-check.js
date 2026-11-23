@@ -306,8 +306,10 @@ async function upgradeAt(exe, current, rollback, p) {
     if (crypto.createHash("sha256").update(data).digest("hex") !== latest.asset.sha256)
       return "Checksum mismatch: download rejected, nothing changed.";
     const archive = path.join(tmp, latest.asset.name);
-    fs.writeFileSync(archive, data);
-    execFileSync("tar", ["-xf", archive, "-C", tmp]); // bsdtar on macOS/Windows also reads .zip
+    if (/\.(tar\.gz|tgz|tar\.xz|zip)$/.test(latest.asset.name)) {
+      fs.writeFileSync(archive, data);
+      execFileSync("tar", ["-xf", archive, "-C", tmp]); // bsdtar on macOS/Windows also reads .zip
+    } else fs.writeFileSync(path.join(tmp, file), data); // the release file is the program itself
     const src = unpackedBinary(tmp, file);
     if (!src) return "Couldn't unpack the release.";
     const staged = path.join(dir, `.${file}.new`);

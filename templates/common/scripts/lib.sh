@@ -55,13 +55,24 @@ host_target() {
 }
 
 # Release file name for a target: ASSET with {target} filled in; Windows gets .zip instead of .tar.gz.
-# Placeholders: {target} (macos-arm64…), {triple} (aarch64-apple-darwin…, as dist and most Rust tools name files),
-# {tag} (v1.2.3, for projects that put the version in file names; needs $V).
+# Placeholders, so ASSET can match the names any pipeline already publishes (shipcrate plan checks them):
+#   {target}  macos-arm64      {triple} aarch64-apple-darwin (dist, Rust tools)     {tag} v1.2.3   {version} 1.2.3
+#   {os}      macos|linux|windows        {arch}   x64|arm64          {uarch}  x86_64|arm64 (uname style)
+#   {goos}    darwin|linux|windows       {Goos}   Darwin|Linux|Windows   {goarch} amd64|arm64 (GoReleaser)
+# An archive (.tar.gz, .tgz, .tar.xz, .zip) or the program itself ("raw": no archive extension; Windows adds .exe).
 asset_for() {
-  a=$(printf '%s' "$ASSET" | sed "s/{target}/$1/g; s/{triple}/$(target_triple "$1")/g; s/{tag}/v${V:-}/g")
-  case "$1" in windows-*) a=$(printf '%s' "$a" | sed 's/\.tar\.gz$/.zip/; s/\.tgz$/.zip/; s/\.tar\.xz$/.zip/') ;; esac
+  os=${1%%-*}; ar=${1#*-}; [ "$1" = any ] && { os=any; ar=any; }
+  case "$os" in macos) goos=darwin; Goos=Darwin ;; linux) goos=linux; Goos=Linux ;; windows) goos=windows; Goos=Windows ;; *) goos=$os; Goos=$os ;; esac
+  case "$ar" in x64) uarch=x86_64; goarch=amd64 ;; *) uarch=$ar; goarch=$ar ;; esac
+  a=$(printf '%s' "$ASSET" | sed "s/{target}/$1/g; s/{triple}/$(target_triple "$1")/g; s/{tag}/v${V:-}/g; s/{version}/${V:-}/g; s/{os}/$os/g; s/{arch}/$ar/g; s/{uarch}/$uarch/g; s/{goos}/$goos/g; s/{Goos}/$Goos/g; s/{goarch}/$goarch/g")
+  case "$1" in windows-*)
+    case "$a" in *.tar.gz|*.tgz|*.tar.xz) a=$(printf '%s' "$a" | sed 's/\.tar\.gz$/.zip/; s/\.tgz$/.zip/; s/\.tar\.xz$/.zip/') ;;
+      *.zip|*.exe) ;; *) a="$a.exe" ;; esac ;;
+  esac
   echo "$a"
 }
+# Is this release file the program itself (no archive)?
+is_raw_asset() { case "$1" in *.tar.gz|*.tgz|*.tar.xz|*.zip) return 1 ;; *) return 0 ;; esac; }
 target_triple() {
   case "$1" in
     macos-arm64) echo aarch64-apple-darwin ;; macos-x64) echo x86_64-apple-darwin ;;

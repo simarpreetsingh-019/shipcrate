@@ -133,6 +133,19 @@ test("upgrade: program one folder down (dist layout)", { skip: process.platform 
   fs.rmSync(d, { recursive: true, force: true });
 });
 
+test("upgrade: a raw program, no archive", { skip: process.platform === "win32" }, async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "upd-"));
+  const exe = path.join(d, "hello-node"); fs.writeFileSync(exe, "old");
+  const raw = path.join(d, "hello-node-linux-x86_64"); fs.writeFileSync(raw, "new");
+  const sha = crypto.createHash("sha256").update(fs.readFileSync(raw)).digest("hex");
+  const m = path.join(d, "latest.json");
+  fs.writeFileSync(m, manifest(pathToFileURL(raw).href, sha).replace('"x.tar.gz"', '"hello-node-linux-x86_64"'));
+  const p = u.policy({ manifest: pathToFileURL(m).href, urlPrefix: "https://github.com/", allowFile: true });
+  assert.match(await u.upgradeAt(exe, "1.0.0", false, p), /9\.9\.9/);
+  assert.strictEqual(fs.readFileSync(exe, "utf8"), "new");
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
 test("upgrade: tampered refused, good swapped, rollback", { skip: process.platform === "win32" }, async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "upd-"));
   const exe = path.join(d, "hello-node");

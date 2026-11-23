@@ -455,7 +455,10 @@ def _member_ok(name, binary):
 
 
 def _payload(asset_name, data, binary):
-    """The program's bytes from a .zip or tar archive (gz, xz…): exactly one regular file named like it, else None."""
+    """The program's bytes from a .zip or tar archive (gz, xz…): exactly one regular file named like it, else None.
+    A release file that isn't an archive is the program itself."""
+    if not asset_name.endswith((".tar.gz", ".tgz", ".tar.xz", ".zip")):
+        return data
     if asset_name.endswith(".zip"):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             names = [n for n in z.namelist() if _member_ok(n, binary) and not n.endswith("/")]

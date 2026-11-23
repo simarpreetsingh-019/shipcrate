@@ -36,8 +36,15 @@ try {
     gh attestation verify $file --repo $Repo *> $null
     if ($LASTEXITCODE -eq 0) { Write-Host "ok GitHub attestation: published by $Repo" } else { Write-Host "- GitHub attestation not checked" }
   }
-  Expand-Archive -Path $file -DestinationPath (Join-Path $tmp "x")
-  $exe = Join-Path $tmp "x\$Binary.exe"; if (-not (Test-Path $exe)) { Fail "no $Binary.exe inside the archive." }
+  $x = Join-Path $tmp "x"; New-Item -ItemType Directory -Force $x | Out-Null
+  if ($a.name -like "*.zip") { Expand-Archive -Path $file -DestinationPath $x }
+  else { Copy-Item $file (Join-Path $x "$Binary.exe") }   # the release file is the program itself
+  $exe = Join-Path $x "$Binary.exe"
+  if (-not (Test-Path $exe)) {   # one folder down (dist and others pack NAME-TARGET\NAME.exe); exactly one
+    $found = @(Get-ChildItem -Path $x -Directory | ForEach-Object { Join-Path $_.FullName "$Binary.exe" } | Where-Object { Test-Path $_ -PathType Leaf })
+    if ($found.Count -eq 1) { $exe = $found[0] }
+  }
+  if (-not (Test-Path $exe -PathType Leaf)) { Fail "no $Binary.exe inside the archive." }
   $dest = if ($env:INSTALL_DIR) { $env:INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\$Binary" }
   New-Item -ItemType Directory -Force $dest | Out-Null
   $target = Join-Path $dest "$Binary.exe"

@@ -901,7 +901,12 @@ pub fn upgrade_at(exe: &Path, current: &str, rollback: bool, p: &Policy) -> Resu
         if sha256_file(&archive).as_deref() != Some(asset.sha256.as_str()) {
             return Err("checksum mismatch: download rejected, nothing changed".to_string());
         }
-        let ok = Command::new("tar").args(["-xf", &a, "-C"]).arg(&tmp).status().map(|s| s.success()).unwrap_or(false);
+        let is_archive = [".tar.gz", ".tgz", ".tar.xz", ".zip"].iter().any(|e| asset.name.ends_with(e));
+        let ok = if is_archive {
+            Command::new("tar").args(["-xf", &a, "-C"]).arg(&tmp).status().map(|s| s.success()).unwrap_or(false)
+        } else {
+            fs::rename(&archive, tmp.join(&file)).is_ok() // the release file is the program itself
+        };
         let new = match unpacked_binary(&tmp, &file) { Some(p) if ok => p, _ => return Err("couldn't unpack the release".into()) };
         #[cfg(unix)]
         {
@@ -1077,6 +1082,23 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[test]
+    fn upgrade_raw_program_no_archive() {
+        let root = env::temp_dir().join(format!("{BINARY}-raw-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("bin")).unwrap();
+        let exe = root.join("bin").join(BINARY);
+        fs::write(&exe, "old").unwrap();
+        let raw = root.join(format!("{BINARY}-linux-x86_64"));
+        fs::write(&raw, "new").unwrap();
+        let sha = sha256_file(&raw).unwrap();
+        let m = root.join("latest.json");
+        fs::write(&m, manifest(&format!("file://{}", raw.display()), &sha).replace("x.tar.gz", &format!("{BINARY}-linux-x86_64"))).unwrap();
+        assert!(upgrade_at(&exe, "1.0.0", false, &test_policy(&m)).is_ok());
+        assert_eq!(fs::read_to_string(&exe).unwrap(), "new");
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn program_one_folder_down() {
         let root = env::temp_dir().join(format!("{BINARY}-layout-test-{}", std::process::id()));

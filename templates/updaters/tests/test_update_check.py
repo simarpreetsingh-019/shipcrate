@@ -184,6 +184,7 @@ class Layouts(unittest.TestCase):
         self.assertIsNone(u._payload("x.tar.xz", tar([(f"a/{b}", b"1"), (f"c/{b}", b"2")]), b), "two candidates: refuse")
         self.assertIsNone(u._payload("x.tar.xz", tar([(f"a/b/{b}", b"deep")]), b), "deeper than one folder: refuse")
         self.assertIsNone(u._payload("x.tar.xz", tar([(f"../{b}", b"evil")]), b))
+        self.assertEqual(u._payload(f"{b}-macos-x86_64", b"\x7fELFraw", b), b"\x7fELFraw", "no archive: the file is the program")
 
 
 class Upgrade(unittest.TestCase):

@@ -118,6 +118,10 @@ grep -q "^RELEASE_BY='dist'" "$AD/release.conf" && grep -q "^TAP_REPO='none'" "$
   && ok "init with dist: dist's names, targets and tap; no second release workflow" || bad "init with dist: $(grep -E '^(RELEASE_BY|TAP_REPO|ASSET|TARGETS)=' "$AD/release.conf" | tr '\n' ' ')"
 ( cd "$AD" && . ./release.conf && . scripts/lib.sh && [ "$(asset_for windows-x64)" = xl-x86_64-pc-windows-msvc.zip ] && [ "$(V=1.0.0; ASSET='a-{tag}-{triple}.tar.gz'; asset_for macos-arm64)" = a-v1.0.0-aarch64-apple-darwin.tar.gz ] ) \
   && ok "ASSET: {triple} and {tag}; Windows gets .zip" || bad "asset_for placeholders wrong"
+( cd "$AD" && . scripts/lib.sh && V=1.2.0 && ASSET='t-{os}-{uarch}' && [ "$(asset_for macos-x64)" = t-macos-x86_64 ] && [ "$(asset_for windows-x64)" = t-windows-x86_64.exe ] \
+  && ASSET='o_{version}_{goos}_{goarch}.tar.gz' && [ "$(asset_for linux-x64)" = o_1.2.0_linux_amd64.tar.gz ] && [ "$(asset_for windows-arm64)" = o_1.2.0_windows_arm64.zip ] \
+  && ASSET='o_{Goos}_{uarch}.tar.gz' && [ "$(asset_for macos-arm64)" = o_Darwin_arm64.tar.gz ] && is_raw_asset t-macos-x86_64 && ! is_raw_asset a.tar.xz ) \
+  && ok "ASSET: {os} {arch} {uarch} {goos} {Goos} {goarch} {version}; raw programs" || bad "name placeholders wrong"
 AW="$WORK/ad-wf"; mkdir -p "$AW/.github/workflows"
 printf 'name: publish\non:\n  release:\n    types: [published]\njobs: {}\n' > "$AW/.github/workflows/publish.yml"
 printf 'name: tests\non:\n  pull_request:\njobs: {}\n' > "$AW/.github/workflows/tests.yml"
