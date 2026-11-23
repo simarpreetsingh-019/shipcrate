@@ -26,7 +26,7 @@ Ideas from GoReleaser, dist (cargo-dist), Sparkle, Velopack, the Tauri updater a
       (rollout, announcements, yanks) in the `channel` release, so release files are never re-uploaded.
 - [ ] **Brand theming** for the update UI: Swift `UpdaterTheme` (colors, radius, icons, wording) and a CLI message
       template with an optional color that respects `NO_COLOR`.
-- [ ] **Config from the project's own manifest** (dist reads `[workspace.metadata.dist]`): take name, version,
+- [x] **Config from the project's own manifest** (dist reads `[workspace.metadata.dist]`): take name, version,
       description and targets from Cargo.toml, package.json or pyproject.toml, so release.conf only holds what
       they can't.
 - [ ] **Generated workflows with a check mode** (`dist generate` / `--check`): rebuild CI and release workflows
@@ -35,7 +35,7 @@ Ideas from GoReleaser, dist (cargo-dist), Sparkle, Velopack, the Tauri updater a
       ones on PyPI/npm), so projects get fixes through their package manager with no file to copy.
 - [x] **`shipcrate plan`** (`dist plan`): one dry run of the whole release (files per platform, installers,
       manifest, tap) without building.
-- [ ] **Say when dist is the better fit:** for a Rust CLI that only needs builds, installers and Homebrew, dist is
+- [x] **Say when dist is the better fit:** for a Rust CLI that only needs builds, installers and Homebrew, dist is
       the mainstream choice. Lead the docs with what shipcrate adds: signed manifests, staged and timed rollout,
       yank, announcements and beta channels.
 

@@ -4,6 +4,8 @@
 
 ### Added
 - **`shipcrate sync --take FILE`** (repeatable): use shipcrate's version of a file you edited, with no question, so agents and scripts can do it too (before: `sync --show FILE | patch -p0`). Works for files outside shipcrate's folders too (`install.sh`, workflows). Paths outside the project are refused; your version stays in git history. Found while testing 0.6.0 on Thermo and msh.
+- **Settings from the project's own manifest** (learned from dist): `init` takes the name and description from Cargo.toml, pyproject.toml or package.json, and Rust and Python projects get `VERSION_CMD='auto'`: shipcrate writes the release version into the manifest itself (only the `[package]`/`[project]` version, never a dependency's). `doctor` says when the manifest's version is behind the last release. Existing `VERSION_CMD` commands keep working.
+- **Docs lead with what shipcrate adds** over GoReleaser and dist (README table, site FAQ, llms.txt), and say plainly when those fit better.
 
 ## [0.6.0] - 2026-11-23
 

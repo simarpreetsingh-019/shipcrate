@@ -85,6 +85,18 @@ for t in ../etc/passwd /etc/passwd scripts/nope.sh; do
   ( cd "$SN" && sh "$K/bin/shipcrate" sync --allow-dev --yes --take "$t" >/dev/null 2>&1 ) && bad "sync --take accepted $t"
 done; ok "sync --take refuses paths outside the project and unknown files"
 
+# The project's own manifest: init takes name + description from it, VERSION_CMD=auto writes only [package] version.
+MF="$WORK/mf"; mkdir -p "$MF"
+printf '[package]\nname = "hello-rs"\nversion = "0.3.1"\ndescription = "A tiny tool"\n\n[dependencies]\nversion_check = { version = "0.9" }\n' > "$MF/Cargo.toml"
+sh bin/shipcrate init "$MF" --yes --type cli --lang rust --repo e/mf >/dev/null
+grep -q "^PRODUCT='hello-rs'" "$MF/release.conf" && grep -q "^VERSION_CMD='auto'" "$MF/release.conf" && grep -q 'desc "A tiny tool"' "$MF"/packaging/homebrew/*.rb \
+  && ok "init reads name and description from Cargo.toml; VERSION_CMD=auto" || bad "init didn't use Cargo.toml"
+( cd "$MF" && . scripts/lib.sh && V=2.0.0 && VERSION_CMD=auto && set_project_version ) 2>/dev/null
+grep -q '^version = "2.0.0"' "$MF/Cargo.toml" && grep -q 'version = "0.9"' "$MF/Cargo.toml" && ok "VERSION_CMD=auto sets [package] version only" || bad "auto version write wrong: $(cat "$MF/Cargo.toml")"
+printf '{\n  "name": "j",\n  "version": "1.0.0",\n  "dependencies": { "x": "1.0.0" }\n}\n' > "$WORK/pkg.json"; mkdir -p "$WORK/pj" && cp "$WORK/pkg.json" "$WORK/pj/package.json"
+( cd "$WORK/pj" && . "$K/templates/common/scripts/lib.sh" && write_version 3.0.0 ) >/dev/null 2>&1
+grep -q '"version": "3.0.0"' "$WORK/pj/package.json" && grep -q '"x": "1.0.0"' "$WORK/pj/package.json" && ok "auto version write in package.json leaves dependencies alone" || bad "package.json write wrong"
+
 # webhook-test.sh: valid sample bodies, a valid Postman collection, and a full run against the demo receiver.
 WH="$WORK/wh"; mkdir -p "$WH"; sh bin/shipcrate init "$WH" --yes --name wh --type cli --lang python --repo e/wh >/dev/null
 okj=1; for e in release security announcement yank; do (cd "$WH" && sh scripts/webhook-test.sh --print $e) | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null || okj=0; done

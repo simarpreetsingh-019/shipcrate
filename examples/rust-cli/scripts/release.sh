@@ -116,7 +116,7 @@ if [ $PLAN = 1 ]; then
   row Version "$V${LAST:+ (last release $LAST)}${NOTES:+ · extra notes given}"
   if [ $TRUST_CI = 1 ] && [ "${CI:-}" = success ]; then row Gate "skipped: CI passed on $(git rev-parse --short HEAD) (--trust-ci)"
   else row Gate "sh scripts/check.sh --release$([ "${CI:-}" = success ] && echo '  (CI passed: --trust-ci would skip it)')"; fi
-  row "Set ver" "$VERSION_CMD"
+  row "Set ver" "$([ "${VERSION_CMD:-auto}" = auto ] && echo "auto: $V into $(ls Cargo.toml pyproject.toml package.json 2>/dev/null | tr '\n' ' ')" || echo "$VERSION_CMD")"
   for t in $TARGETS; do a=$(asset_for "$t")
     if [ "$BUILD_WHERE" = local ]; then case "$t" in any|macos|"$(host_target)") w="built here: $BUILD_CMD" ;; *) w="skipped here (not this machine's platform)" ;; esac
     else w="built in CI (.github/workflows/release.yml)"; fi
@@ -160,7 +160,7 @@ fi
 
 [ -n "$MIN_VERSION" ] && say "• required update: copies older than $MIN_VERSION must update (MIN_VERSION)"
 say "→ Setting version $V"
-export V; [ $DRY = 1 ] || sh -c "$VERSION_CMD"
+export V; [ $DRY = 1 ] || set_project_version
 
 if [ "$BUILD_WHERE" = local ]; then
   say "→ Building"

@@ -32,7 +32,7 @@ else gh release download "$FROM" --repo "$REPO" --pattern "$A" --dir "$W/old" >/
 
 # 2. the new version, built from this working tree in a temp copy (your tree is not touched)
 mkdir -p "$W/src" && git ls-files -z | xargs -0 -I{} sh -c 'mkdir -p "$1/$(dirname "$2")" && cp -p "$2" "$1/$2"' _ "$W/src" {}
-( cd "$W/src" && export V="$NEW" && sh -c "$VERSION_CMD" && sh scripts/build-release.sh "$T" >/dev/null ) || die "couldn't build $NEW"
+( cd "$W/src" && export V="$NEW" && set_project_version && sh scripts/build-release.sh "$T" >/dev/null ) || die "couldn't build $NEW"
 printf '## [%s]\n- update path test\n' "$NEW" > "$W/src/dist/notes.md"
 ( cd "$W/src" && sh scripts/manifest.sh "$NEW" >/dev/null ) || die "couldn't write the manifest (signing key missing?)"
 PORT=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')

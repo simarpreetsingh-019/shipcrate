@@ -2,6 +2,40 @@
 # Targets are "<os>-<arch>" (macos-arm64, macos-x64, linux-x64, linux-arm64, windows-x64, windows-arm64),
 # "macos" for a macOS app, or "any" for platform-independent builds (Python zipapp, JS bundle).
 
+# A field from the project's own manifest: Cargo.toml [package], pyproject.toml [project] or package.json.
+#   manifest_meta name|description|version     (prints nothing when there's no such file or field)
+manifest_meta() {
+  for f in Cargo.toml pyproject.toml; do
+    [ -f "$f" ] || continue
+    sec=package; [ "$f" = pyproject.toml ] && sec=project
+    v=$(awk -v sec="[$sec]" -v k="$1" '
+      /^\[/ { in_s = ($0 == sec) ; next }
+      in_s && $0 ~ "^" k "[ ]*=" { sub(/^[^=]*=[ ]*"/, ""); sub(/".*$/, ""); print; exit }' "$f")
+    [ -n "$v" ] && { printf '%s\n' "$v"; return 0; }
+  done
+  [ -f package.json ] && v=$(sed -n "s/^  \"$1\"[ ]*:[ ]*\"\([^\"]*\)\".*/\1/p" package.json | head -1) && [ -n "$v" ] && { printf '%s\n' "$v"; return 0; }
+  return 1
+}
+
+# Write version $1 into the project's own manifest (VERSION_CMD='auto'). Fails when there's no manifest to update.
+write_version() {
+  done_any=1
+  if [ -f Cargo.toml ]; then
+    awk -v v="$1" '/^\[/ { in_s = ($0 == "[package]") } in_s && !d && /^version[ ]*=/ { print "version = \"" v "\""; d = 1; next } { print }' Cargo.toml > Cargo.toml.new && mv Cargo.toml.new Cargo.toml
+    command -v cargo >/dev/null 2>&1 && [ -f Cargo.lock ] && cargo update -w -q 2>/dev/null || true; done_any=0
+  fi
+  if [ -f pyproject.toml ]; then
+    awk -v v="$1" '/^\[/ { in_s = ($0 == "[project]") } in_s && !d && /^version[ ]*=/ { print "version = \"" v "\""; d = 1; next } { print }' pyproject.toml > pyproject.toml.new && mv pyproject.toml.new pyproject.toml; done_any=0
+  fi
+  if [ -f package.json ]; then
+    sed "1,/^  \"version\"/s/^  \"version\"[ ]*:[ ]*\"[^\"]*\"/  \"version\": \"$1\"/" package.json > package.json.new && mv package.json.new package.json; done_any=0
+  fi
+  [ $done_any = 0 ] || { echo "✗ VERSION_CMD='auto' needs Cargo.toml, pyproject.toml or package.json (or set VERSION_CMD)" >&2; return 1; }
+}
+
+# Set version $V in the project: VERSION_CMD from release.conf, or 'auto' (shipcrate writes the manifest).
+set_project_version() { if [ "${VERSION_CMD:-auto}" = auto ]; then write_version "$V"; else sh -c "$VERSION_CMD"; fi; }
+
 # The version the project itself declares (Cargo.toml, pyproject.toml or package.json), or nothing.
 # Used when there's no release tag yet, so the first release never goes backwards (0.0.1 after 0.7.0).
 declared_version() {

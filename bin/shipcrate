@@ -64,6 +64,14 @@ doctor() {
   for f in check release build-release manifest release-notes; do [ -f "scripts/$f.sh" ] || { no "scripts/$f.sh missing" "shipcrate init . (adds missing files, keeps yours)"; }; done
   [ "$(git config core.hooksPath 2>/dev/null)" = .githooks ] && ok "git hooks on" || no "git hooks off" "sh scripts/install-hooks.sh"
   [ -f .github/workflows/ci.yml ] && [ -f .github/workflows/release.yml ] && ok "CI and release workflows" || no "workflows missing" "shipcrate init ."
+  if [ -f scripts/lib.sh ] && grep -q '^manifest_meta()' scripts/lib.sh; then   # release.conf vs the project's own manifest
+    . scripts/lib.sh; MV=$(manifest_meta version || true); LT=$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+    [ -n "$MV" ] && [ -n "$LT" ] && ver_gt "${LT#v}" "$MV" && no "$(ls Cargo.toml pyproject.toml package.json 2>/dev/null | head -1) says $MV, but $LT is released" "the next release writes its version there (VERSION_CMD); or set it to ${LT#v} now"
+    if [ "${VERSION_CMD:-auto}" = auto ]; then
+      [ -n "$MV" ] && ok "VERSION_CMD=auto: releases write the version into $(ls Cargo.toml pyproject.toml package.json 2>/dev/null | tr '\n' ' ')(now $MV)" \
+        || no "VERSION_CMD=auto, but there's no version in Cargo.toml, pyproject.toml or package.json" "add one, or set VERSION_CMD in release.conf"
+    fi
+  fi
   [ -e "$ARTIFACT" ] && ok "build output found ($ARTIFACT)" || printf '  • build output %s not built yet (run: %s)\n' "$ARTIFACT" "$BUILD_CMD"
   grep -Eq '^## \[?v?[0-9]' CHANGELOG.md 2>/dev/null && ok "CHANGELOG has versions" || no "CHANGELOG.md has no version sections" "shipcrate changelog --write"
   if grep -rqsE 'update::notify|update_check\.notify|update\.notify|Updater\.shared|UpdateButton' --include='*.rs' --include='*.py' --include='*.js' --include='*.ts' --include='*.swift' . 2>/dev/null; then ok "update check wired into the code"
@@ -313,7 +321,10 @@ GUESS_LANG=""
 [ -f "$TARGET/pyproject.toml" ] && GUESS_LANG=${GUESS_LANG:-python}
 [ -f "$TARGET/package.json" ] && GUESS_LANG=${GUESS_LANG:-node}
 
-ask NAME "Product name" "$(basename "$TARGET")"
+# The project's own manifest knows its name and description (dist reads Cargo.toml the same way).
+META_NAME=$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest_meta name 2>/dev/null || true)
+META_DESC=$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest_meta description 2>/dev/null || true)
+ask NAME "Product name" "${META_NAME:-$(basename "$TARGET")}"
 ask TYPE "Type: app (macOS .app) or cli" "cli"
 case "$TYPE" in app|cli) ;; *) die "--type must be app or cli" ;; esac
 ask KLANG "Language: rust, swift, python or node" "${GUESS_LANG:-$([ "$TYPE" = app ] && echo swift || echo rust)}"
@@ -326,7 +337,7 @@ echo "$REPO" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' || die "--repo must 
 OWNER=${REPO%%/*}
 ask TAP "Homebrew tap repository (owner/homebrew-name, or none)" "$OWNER/homebrew-$TOKEN"
 [ "$TAP" = none ] || echo "$TAP" | grep -Eq '^[A-Za-z0-9_.-]+/homebrew-[A-Za-z0-9_.-]+$' || die "--tap must look like owner/homebrew-name, or none"
-ask DESC "One-line description" "$NAME"
+ask DESC "One-line description" "${META_DESC:-$NAME}"
 if [ "$TYPE" = app ]; then ask BUNDLE "Bundle identifier" "com.$(printf '%s' "$OWNER" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-').$TOKEN"; fi
 
 BINARY=$TOKEN
@@ -343,14 +354,14 @@ else
   case "$KLANG" in
     rust)   D_TARGETS="macos-arm64 macos-x64 linux-x64 linux-arm64 windows-x64"; ASSET="$TOKEN-{target}.tar.gz"; RUNNER=ubuntu-latest
             BUILD_CMD="cargo build --release --locked"; ARTIFACT="target/release/$BINARY"
-            VERSION_CMD='sed -i.bak -E "1,/^version = /s/^version = \".*\"/version = \"$V\"/" Cargo.toml && rm -f Cargo.toml.bak && cargo update -w -q' ;;
+            VERSION_CMD=auto ;;
     swift)  D_TARGETS="macos-arm64 macos-x64 linux-x64"; ASSET="$TOKEN-{target}.tar.gz"; RUNNER=macos-latest
             BUILD_CMD="swift build -c release"; ARTIFACT=".build/release/$BINARY"
             VERSION_CMD="echo \"let appVersion = \\\"\$V\\\"\" > Sources/$BINARY/Version.swift" ;;
     python) D_TARGETS="any"; ASSET="$TOKEN.tar.gz"; RUNNER=ubuntu-latest
             BUILD_CMD="mkdir -p build && python3 -m zipapp src -m \"$MODULE.__main__:main\" -p \"/usr/bin/env python3\" -o build/$BINARY"
             ARTIFACT="build/$BINARY"
-            VERSION_CMD='sed -i.bak -E "1,/^version = /s/^version = \".*\"/version = \"$V\"/" pyproject.toml && rm -f pyproject.toml.bak' ;;
+            VERSION_CMD=auto ;;
     node)   D_TARGETS="any"; ASSET="$TOKEN.tar.gz"; RUNNER=ubuntu-latest
             BUILD_CMD="npm ci --silent && npm run build --if-present --silent"; ARTIFACT="dist/$BINARY"
             VERSION_CMD='npm version "$V" --no-git-tag-version --allow-same-version' ;;
