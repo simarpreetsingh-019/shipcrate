@@ -43,6 +43,8 @@ const CACHE_DIR: &str = "hello-ship";
 const USER_AGENT: &str = "hello-ship-update-check";
 /// Beta channel (HELLO_SHIP_CHANNEL=beta): every release, pre-releases included.
 const BETA_MANIFEST: &str = "https://github.com/you/hello-ship/releases/download/channel/beta.json";
+/// The latest stable release (a product's own folder on the shipcrate-channel branch in a monorepo).
+const STABLE_MANIFEST: &str = "https://github.com/you/hello-ship/releases/latest/download/latest.json";
 /// Your brand on the notice (optional). Used for normal updates; security, required and pulled-version notices keep
 /// fixed wording. Placeholders: {binary} {version} {current} {command} {page}.
 pub const NOTICE_TEMPLATE: &str = ""; // e.g. "✨ {binary} {version} is out (you have {current}) · run {command}"
@@ -611,7 +613,7 @@ pub fn default_manifest_url() -> String {
     if env::var(CHANNEL_ENV).map(|c| c == "beta").unwrap_or(false) {
         BETA_MANIFEST.to_string()
     } else {
-        format!("https://github.com/{REPO}/releases/latest/download/latest.json")
+        STABLE_MANIFEST.to_string()
     }
 }
 

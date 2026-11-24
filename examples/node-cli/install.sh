@@ -21,7 +21,7 @@ case "$(uname -s)" in Darwin) OS=macos ;; Linux) OS=linux ;; *) fail "unsupporte
 case "$(uname -m)" in arm64|aarch64) ARCH=arm64 ;; x86_64|amd64) ARCH=x64 ;; *) fail "unsupported CPU $(uname -m)" ;; esac
 
 if [ -n "${VERSION:-}" ]; then DEFAULT="https://github.com/$REPO/releases/download/v${VERSION#v}/latest.json"
-else DEFAULT="https://github.com/$REPO/releases/latest/download/latest.json"; fi
+else DEFAULT="https://github.com/you/hello-node/releases/latest/download/latest.json"; fi
 MANIFEST_URL="${MANIFEST_URL:-$DEFAULT}"
 TMP=$(mktemp -d); trap 'rm -rf "${TMP:?}"' EXIT
 say "→ Reading the $NAME release manifest…"

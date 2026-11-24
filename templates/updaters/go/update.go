@@ -50,6 +50,7 @@ const (
 	manifestEnv = "{{ENV}}_UPDATE_MANIFEST"
 	channelEnv  = "{{ENV}}_CHANNEL"
 	token       = "{{TOKEN}}" // User-Agent and cache folder name
+	stableURL   = "{{STABLE_MANIFEST}}" // the latest stable release (a product's own folder in a monorepo)
 	betaURL     = "{{BETA_MANIFEST}}" // beta channel ({{ENV}}_CHANNEL=beta): every release, pre-releases included
 	day         = 24 * time.Hour
 )
@@ -176,7 +177,7 @@ func DefaultPolicy() Policy {
 		o := "http://" + m[1] + "/"
 		return Policy{Manifest: env, URLPrefix: o, Local: o}
 	}
-	manifest := "https://github.com/" + Repo + "/releases/latest/download/latest.json"
+	manifest := stableURL
 	if os.Getenv(channelEnv) == "beta" {
 		manifest = betaURL
 	}

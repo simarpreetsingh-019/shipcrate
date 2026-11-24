@@ -43,6 +43,8 @@ const CACHE_DIR: &str = "{{TOKEN}}";
 const USER_AGENT: &str = "{{TOKEN}}-update-check";
 /// Beta channel ({{ENV}}_CHANNEL=beta): every release, pre-releases included.
 const BETA_MANIFEST: &str = "{{BETA_MANIFEST}}";
+/// The latest stable release (a product's own folder on the shipcrate-channel branch in a monorepo).
+const STABLE_MANIFEST: &str = "{{STABLE_MANIFEST}}";
 /// Your brand on the notice (optional). Used for normal updates; security, required and pulled-version notices keep
 /// fixed wording. Placeholders: {binary} {version} {current} {command} {page}.
 pub const NOTICE_TEMPLATE: &str = ""; // e.g. "✨ {binary} {version} is out (you have {current}) · run {command}"
@@ -611,7 +613,7 @@ pub fn default_manifest_url() -> String {
     if env::var(CHANNEL_ENV).map(|c| c == "beta").unwrap_or(false) {
         BETA_MANIFEST.to_string()
     } else {
-        format!("https://github.com/{REPO}/releases/latest/download/latest.json")
+        STABLE_MANIFEST.to_string()
     }
 }
 

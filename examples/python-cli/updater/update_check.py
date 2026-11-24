@@ -27,6 +27,7 @@ OPT_OUT = "HELLO_PY_NO_UPDATE_CHECK"
 MANIFEST_ENV = "HELLO_PY_UPDATE_MANIFEST"
 CHANNEL_ENV = "HELLO_PY_CHANNEL"
 TOKEN = "hello-py"  # User-Agent and cache folder name
+STABLE_MANIFEST = "https://github.com/you/hello-py/releases/latest/download/latest.json"  # the latest stable release (a product's own folder in a monorepo)
 BETA_MANIFEST = "https://github.com/you/hello-py/releases/download/channel/beta.json"  # beta channel (HELLO_PY_CHANNEL=beta): every release, pre-releases included
 # Your brand on the notice (optional). The template is used for normal updates; security, required and pulled-version
 # notices keep fixed wording. Placeholders: {binary} {version} {current} {command} {page}.
@@ -93,7 +94,7 @@ class Policy:
             self.local = url_prefix
         beta = os.environ.get(CHANNEL_ENV) == "beta"
         self.manifest = manifest or (BETA_MANIFEST if beta
-                                     else f"https://github.com/{REPO}/releases/latest/download/latest.json")
+                                     else STABLE_MANIFEST)
         self.url_prefix = url_prefix or f"https://github.com/{REPO}/releases/download/"
         self.allow_file = allow_file  # tests only
         # Immutable releases: a release's latest.json may point ("live") to the editable copy on this repo's

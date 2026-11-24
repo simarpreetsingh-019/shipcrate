@@ -85,8 +85,8 @@ sh scripts/yank.sh 9.9.8 --file dist/r.json >/dev/null && sh scripts/yank.sh 9.9
 valid dist/r.json 'assert d["yanked"]==["9.9.8","9.9.7"], d["yanked"]' || fail "yank.sh list wrong"
 if grep -q '^live_mode()' scripts/lib.sh; then   # immutable releases: the release's latest.json points to the branch copy
   IMMUTABLE_RELEASES=on sh scripts/manifest.sh 9.9.9 >/dev/null 2>&1
-  valid dist/latest.json 'assert d["live"].startswith("https://raw.githubusercontent.com/") and d["live"].endswith("/shipcrate-channel/latest.json")' || fail "manifest.sh: no live pointer with immutable releases"
-  IMMUTABLE_RELEASES=off sh scripts/manifest.sh 9.9.9 >/dev/null && valid dist/latest.json 'assert "live" not in d' || fail "manifest.sh: live pointer without immutable releases"
+  valid dist/latest.json 'assert d["live"].startswith("https://raw.githubusercontent.com/") and "/shipcrate-channel/" in d["live"] and d["live"].endswith("/latest.json")' || fail "manifest.sh: no live pointer with immutable releases"
+  [ -n "${LIVE_DIR:-}" ] || { IMMUTABLE_RELEASES=off sh scripts/manifest.sh 9.9.9 >/dev/null && valid dist/latest.json 'assert "live" not in d' || fail "manifest.sh: live pointer without immutable releases"; }   # (a monorepo product always uses its folder)
 fi
 if [ -f scripts/min-version.sh ]; then   # required update (older projects may not have it yet)
   sh scripts/min-version.sh 9.9.0 --file dist/r.json >/dev/null && valid dist/r.json 'assert d["min_version"]=="9.9.0"' || fail "min-version.sh didn't set it"

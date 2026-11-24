@@ -32,6 +32,7 @@ js = sub(js, 'const MANIFEST_ENV = "{{ENV}}_UPDATE_MANIFEST";', 'let MANIFEST_EN
 js = sub(js, 'const CHANNEL_ENV = "{{ENV}}_CHANNEL";', 'let CHANNEL_ENV = "";')
 js = sub(js, 'const TOKEN = "{{TOKEN}}";', 'let TOKEN = "";')
 js = sub(js, 'let BETA_MANIFEST = "{{BETA_MANIFEST}}";', 'let BETA_MANIFEST = "";')
+js = sub(js, 'let STABLE_MANIFEST = "{{STABLE_MANIFEST}}";', 'let STABLE_MANIFEST = "";')
 js = sub(js, 'let PACKAGE = "{{NPM_PACKAGE}}";', 'let PACKAGE = "";')
 js = sub(js, 'function policy(opts = {}) {', 'function policy(opts = {}) {\n  if (!REPO) throw new Error("shipcrate-update: call configure({ repo, binary }) first");')
 js = sub(js, 'module.exports = { ', '''// Package API: configure once at startup (what `shipcrate init` fills in for a copied file).
@@ -41,6 +42,7 @@ function configure({ repo, binary, env, token, publicKey = "", npmPackage = "" }
   if (!/^[\\w.-]+$/.test(String(binary || ""))) throw new Error("configure: binary is the command name, e.g. mycli");
   const e = String(env || binary).toUpperCase().replace(/[^A-Z0-9]/g, "_");
   BETA_MANIFEST = `https://github.com/${repo}/releases/download/channel/beta.json`;
+  STABLE_MANIFEST = `https://github.com/${repo}/releases/latest/download/latest.json`;
   REPO = repo; BINARY = binary; TOKEN = String(token || binary).toLowerCase(); PUBLIC_KEY = publicKey;
   OPT_OUT = `${e}_NO_UPDATE_CHECK`; MANIFEST_ENV = `${e}_UPDATE_MANIFEST`; CHANNEL_ENV = `${e}_CHANNEL`;
 }
@@ -70,9 +72,11 @@ py = sub(py, 'MANIFEST_ENV = "{{ENV}}_UPDATE_MANIFEST"', 'MANIFEST_ENV = ""')
 py = sub(py, 'CHANNEL_ENV = "{{ENV}}_CHANNEL"', 'CHANNEL_ENV = ""')
 py = sub(py, 'TOKEN = "{{TOKEN}}"', 'TOKEN = ""')
 py = sub(py, 'BETA_MANIFEST = "{{BETA_MANIFEST}}"', 'BETA_MANIFEST = ""')
+py = sub(py, 'STABLE_MANIFEST = "{{STABLE_MANIFEST}}"', 'STABLE_MANIFEST = ""')
 py = sub(py, 'class Policy:', '''def configure(repo, binary, env=None, token=None, public_key=""):
     """Package API: call once at startup (what `shipcrate init` fills in for a copied file)."""
-    global REPO, BINARY, TOKEN, PUBLIC_KEY, OPT_OUT, MANIFEST_ENV, CHANNEL_ENV, BETA_MANIFEST
+    global REPO, BINARY, TOKEN, PUBLIC_KEY, OPT_OUT, MANIFEST_ENV, CHANNEL_ENV, BETA_MANIFEST, STABLE_MANIFEST
+    STABLE_MANIFEST = f"https://github.com/{repo}/releases/latest/download/latest.json"
     BETA_MANIFEST = f"https://github.com/{repo}/releases/download/channel/beta.json"
     import re as _re
     if not _re.fullmatch(r"[\\w.-]+/[\\w.-]+", repo or ""):
@@ -119,6 +123,7 @@ rs = sub(rs, 'const MANIFEST_ENV: &str = "{{ENV}}_UPDATE_MANIFEST";', 'const MAN
 rs = sub(rs, 'const CHANNEL_ENV: &str = "{{ENV}}_CHANNEL";', 'const CHANNEL_ENV: &str = concat!($env, "_CHANNEL");')
 rs = sub(rs, 'const CACHE_DIR: &str = "{{TOKEN}}";', 'const CACHE_DIR: &str = $tok;')
 rs = sub(rs, 'const USER_AGENT: &str = "{{TOKEN}}-update-check";', 'const USER_AGENT: &str = concat!($tok, "-update-check");')
+rs = sub(rs, 'const STABLE_MANIFEST: &str = "{{STABLE_MANIFEST}}";', 'const STABLE_MANIFEST: &str = concat!("https://github.com/", $repo, "/releases/latest/download/latest.json");')
 rs = sub(rs, 'const BETA_MANIFEST: &str = "{{BETA_MANIFEST}}";', 'const BETA_MANIFEST: &str = concat!("https://github.com/", $repo, "/releases/download/channel/beta.json");')
 code = "\n".join(l for l in rs.splitlines() if not l.lstrip().startswith("//"))
 assert "{{" not in code, [l for l in code.splitlines() if "{{" in l][:3]

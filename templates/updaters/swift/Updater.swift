@@ -78,7 +78,7 @@ final class Updater: ObservableObject {
     static var manifestURL: URL {
         get { manifestOverride ?? envManifest ?? URL(string: channel == "beta"
             ? "{{BETA_MANIFEST}}"
-            : "https://github.com/{{REPO}}/releases/latest/download/latest.json")! }
+            : "{{STABLE_MANIFEST}}")! }
         set { manifestOverride = newValue }
     }
     private static var manifestOverride: URL?

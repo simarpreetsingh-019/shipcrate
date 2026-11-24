@@ -254,6 +254,14 @@ sh bin/shipcrate init "$OT" --yes --name ot --type cli --repo o/ot --tap none >/
 grep -q "^KIT_LANG='other'" "$OT/release.conf" && [ ! -d "$OT/updater" ] && ( cd "$OT" && git init -q && sh tests/shipcrate/run.sh >/dev/null 2>&1 ) \
   && ok "any language (Makefile): --lang other, no updater, shipped tests pass" || bad "--lang other"
 ( cd "$AD" && . scripts/lib.sh && ASSET='m-*-{triple}.zip' && V=1.0.0 && [ "$(asset_for macos-arm64)" = 'm-*-aarch64-apple-darwin.zip' ] ) && ok "names may hold * (resolved against the release, exactly one match)" || bad "wildcard names"
+# Several products in one repo (githits: v0.41.0 for the CLI, mcp-v0.41.0 for the MCP server, "latest" = the MCP's)
+MR="$WORK/mono"; mkdir -p "$MR/.github/workflows"; printf '{\n  "name": "gh",\n  "version": "0.41.0"\n}\n' > "$MR/package.json"
+for w in release mcp-release; do printf 'on:\n  push:\n    tags: ["v*"]\njobs:\n  r:\n    steps:\n      - run: gh release create x\n' > "$MR/.github/workflows/$w.yml"; done
+( cd "$MR" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m a && for t in v0.40.0 mcp-v0.40.0 v0.41.0 mcp-v0.41.0; do git tag $t; done )
+sh bin/shipcrate init "$MR" --yes --name gh --type cli --lang node --repo o/gh --tap none >/dev/null
+grep -q "^TAG_PREFIX='v'" "$MR/release.conf" && grep -q "^LIVE_DIR='gh'" "$MR/release.conf" && grep -q "^RELEASE_BY='workflow:release.yml'" "$MR/release.conf" \
+  && grep -q 'shipcrate-channel/gh/latest.json' "$MR/updater/update-check.js" \
+  && ok "monorepo: this product's tags, its own manifest folder (not GitHub's 'latest'), its own workflow" || bad "monorepo: $(grep -E '^(TAG_PREFIX|LIVE_DIR|RELEASE_BY)=' "$MR/release.conf" | tr '\n' ' ')"
 ANO="$WORK/ad-no"; mkdir -p "$ANO"; cp "$AD/Cargo.toml" "$AD/dist-workspace.toml" "$ANO/"
 sh bin/shipcrate init "$ANO" --yes --no-adopt --type cli --lang rust --repo o/xl >/dev/null
 grep -q "^RELEASE_BY='shipcrate'" "$ANO/release.conf" && [ -f "$ANO/.github/workflows/release.yml" ] && ok "--no-adopt keeps shipcrate's own release workflow" || bad "--no-adopt ignored"

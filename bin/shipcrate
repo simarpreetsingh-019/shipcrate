@@ -478,9 +478,12 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
     MAKES_GH='gh release (create|upload)|softprops/action-gh-release|ncipollo/release-action|goreleaser/goreleaser-action|taiki-e/upload-rust-binary-action|upload-release-asset'
     MAKES_PKG='(npm|pnpm|yarn) publish|cargo publish|pypa/gh-action-pypi-publish|twine upload'
     trig() { awk '/^on:/{f=1;next} f && /^[^ #]/{exit} f' "$1" | grep -qE '^[[:space:]]+(release|tags):'; }
+    # (in a monorepo, a workflow named after another product's tags, like mcp-release.yml, belongs to that product)
+    OTHERS=$(git -C "$TARGET" tag -l 2>/dev/null | grep -E '[0-9]+\.[0-9]+\.[0-9]+' | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+.*$//; s/[-_]?v?$//' | sort -u | grep -v -x -e '' -e "$TOKEN" | tr '\n' '|' | sed 's/|$//')
     for pass in both gh trigger pkg; do
       for w in "$TARGET"/.github/workflows/*.yml "$TARGET"/.github/workflows/*.yaml; do
         [ -f "$w" ] || continue; grep -q '(from shipcrate)' "$w" && continue
+        [ -n "$OTHERS" ] && printf '%s' "${w##*/}" | grep -qiE "^($OTHERS)[-_.]" && continue
         case $pass in
           both) trig "$w" && grep -qE "$MAKES_GH" "$w" ;; gh) grep -qE "$MAKES_GH" "$w" ;;
           trigger) trig "$w" ;; pkg) grep -qE "$MAKES_PKG" "$w" ;;
@@ -533,18 +536,33 @@ put() { printf 's|{{%s}}|%s|g\n' "$1" "$(printf '%s' "$2" | sed 's/[\\|&]/\\&/g'
 put PRODUCT "$NAME"; put TOKEN "$TOKEN"; put TYPE "$TYPE"; put LANG "$KLANG"; put REPO "$REPO"; put OWNER "$OWNER"
 put TAP_REPO "$TAP"; put TAP_FILE "$TAP_FILE"; put BINARY "$BINARY"; put BUNDLE_ID "${BUNDLE:-none}"; put ASSET "$ASSET"
 put BUILD_CMD "$BUILD_CMD"; put ARTIFACT "$ARTIFACT"; put VERSION_CMD "$VERSION_CMD"; put BUILD_WHERE "$BUILD_WHERE"
-put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; # Beta channel: a "channel" release for projects shipcrate releases; for adopted projects the shipcrate-channel branch,
-# so no extra git tag appears (a "channel" tag can win `git describe --tags`, which many builds use for their version).
-if [ "$RELEASE_BY" = shipcrate ]; then BETA_MANIFEST="https://github.com/$REPO/releases/download/channel/beta.json"
-else BETA_MANIFEST="https://raw.githubusercontent.com/$REPO/shipcrate-channel/beta.json"; fi
-put BETA_MANIFEST "$BETA_MANIFEST"
-put NPM_PACKAGE "$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest_meta package 2>/dev/null || echo "$TOKEN")"
+put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; put NPM_PACKAGE "$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest_meta package 2>/dev/null || echo "$TOKEN")"
 # tag prefix: what the project's own release tags look like (srgn-v0.14.4 → "srgn-v"); "v" by default
 TAG_PREFIX=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '[0-9]+\.[0-9]+\.[0-9]+' | head -20 \
   | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+.*$//' | sort | uniq -c | sort -rn | awk 'NR==1 {print $2}')
 # no version tags yet → "v"; tags without any prefix (hwatch: 0.4.2) → ""
 if ! git -C "$TARGET" tag -l 2>/dev/null | grep -qE '[0-9]+\.[0-9]+\.[0-9]+'; then TAG_PREFIX=v; fi
 case "$TAG_PREFIX" in *[!A-Za-z0-9._/-]*) TAG_PREFIX=v ;; esac
+# Release tag families: more than one (githits: v0.41.0 and mcp-v0.41.0) means several products share this repo.
+FAMS=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '[0-9]+\.[0-9]+\.[0-9]+' | head -40 | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+.*$//' | sort -u)
+LIVE_DIR=""
+if [ -n "$FAMS$(printf '%s' "$FAMS" | tr -d '\n')" ] && [ "$(printf '%s\n' "$FAMS" | awk 'END {print NR}')" -gt 1 ]; then
+  # this product's family: NAME-v / NAME- first, then plain v or none; its live manifests get their own folder, since
+  # GitHub's "latest release" may belong to another product (githits: latest was the MCP server's)
+  MINE=$(printf '%s\n' "$FAMS" | grep -xE "$TOKEN-v?|${TOKEN}_v?" | head -1)
+  [ -n "$MINE" ] || MINE=$(printf '%s\n' "$FAMS" | grep -xE 'v?' | head -1)
+  TAG_PREFIX=${MINE:-$TAG_PREFIX}; LIVE_DIR=$TOKEN
+  ADOPT_NOTE="${ADOPT_NOTE}Several products release from this repo ($(printf '%s\n' "$FAMS" | sed 's/^$/(no prefix)/' | tr '\n' ' ' | sed 's/ $//')): this one uses tags '${TAG_PREFIX}X.Y.Z' and its own manifest folder ($LIVE_DIR/ on the shipcrate-channel branch). "
+fi
+put LIVE_DIR "$LIVE_DIR"
+# Where installed copies look. Stable: the latest release's latest.json, or a monorepo product's own folder.
+# Beta: a "channel" release for projects shipcrate releases; for adopted projects the shipcrate-channel branch,
+# so no extra git tag appears (a "channel" tag can win `git describe --tags`, which many builds use for their version).
+RAW="https://raw.githubusercontent.com/$REPO/shipcrate-channel/${LIVE_DIR:+$LIVE_DIR/}"
+if [ -n "$LIVE_DIR" ]; then STABLE_MANIFEST="${RAW}latest.json"; else STABLE_MANIFEST="https://github.com/$REPO/releases/latest/download/latest.json"; fi
+if [ "$RELEASE_BY" = shipcrate ] && [ -z "$LIVE_DIR" ]; then BETA_MANIFEST="https://github.com/$REPO/releases/download/channel/beta.json"
+else BETA_MANIFEST="${RAW}beta.json"; fi
+put STABLE_MANIFEST "$STABLE_MANIFEST"; put BETA_MANIFEST "$BETA_MANIFEST"
 put TAG_PREFIX "$TAG_PREFIX"
 put TARGETS "$TARGETS"; put KIT_VERSION "$KIT_VERSION"; put RELEASE_BY "$RELEASE_BY"; put ASSET_WINDOWS "${ASSET_WINDOWS:-}"
 

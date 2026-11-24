@@ -13,7 +13,7 @@ function Fail($m) { Write-Host "x $m`n  Nothing was installed."; exit 1 }
 
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
 $default = if ($env:VERSION) { "https://github.com/$Repo/releases/download/v$($env:VERSION.TrimStart('v'))/latest.json" }
-           else { "https://github.com/$Repo/releases/latest/download/latest.json" }
+           else { "https://github.com/you/hello-ship/releases/latest/download/latest.json" }
 $manifestUrl = if ($env:MANIFEST_URL) { $env:MANIFEST_URL } else { $default }
 Write-Host "-> Reading the $Name release manifest..."
 try { $m = Invoke-RestMethod -Uri $manifestUrl -UseBasicParsing } catch { Fail "couldn't read $manifestUrl" }

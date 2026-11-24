@@ -29,6 +29,7 @@ const OPT_OUT = "HELLO_NODE_NO_UPDATE_CHECK";
 const MANIFEST_ENV = "HELLO_NODE_UPDATE_MANIFEST";
 const CHANNEL_ENV = "HELLO_NODE_CHANNEL";
 const TOKEN = "hello-node";   // User-Agent and cache folder name
+let STABLE_MANIFEST = "https://github.com/you/hello-node/releases/latest/download/latest.json";   // the latest stable release (a product's own folder in a monorepo)
 let BETA_MANIFEST = "https://github.com/you/hello-node/releases/download/channel/beta.json";   // beta channel (HELLO_NODE_CHANNEL=beta): every release, pre-releases included
 let PACKAGE = "hello-node";   // the npm package name (may be scoped: @org/tool), for `npm install -g`
 // Your brand on the notice (optional). The template is used for normal updates; security, required and pulled-version
@@ -86,7 +87,7 @@ function policy(opts = {}) {
   return {
     manifest: opts.manifest || (custom ? env : process.env[CHANNEL_ENV] === "beta"
       ? BETA_MANIFEST
-      : `https://github.com/${REPO}/releases/latest/download/latest.json`),
+      : STABLE_MANIFEST),
     urlPrefix: opts.urlPrefix || (custom ? "https://" : `https://github.com/${REPO}/releases/download/`),
     allowFile: Boolean(opts.allowFile), // tests only
     // Immutable releases: a release's latest.json may point ("live") to the editable copy on this repo's

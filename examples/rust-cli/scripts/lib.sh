@@ -190,9 +190,10 @@ fetch_manifest() {
 # carries "live": <raw URL of that branch's file>, and the updaters follow it (one hop, this repo only, signature checked).
 #   IMMUTABLE_RELEASES in release.conf: auto (ask GitHub) | on | off
 LIVE_BRANCH=shipcrate-channel
-live_url() { echo "https://raw.githubusercontent.com/$REPO/$LIVE_BRANCH/$1"; }
+live_url() { echo "https://raw.githubusercontent.com/$REPO/$LIVE_BRANCH/${LIVE_DIR:+$LIVE_DIR/}$1"; }
 live_mode() {
   [ -n "${_LIVE_MODE:-}" ] && { echo "$_LIVE_MODE"; return; }
+  [ -n "${LIVE_DIR:-}" ] && { _LIVE_MODE=branch; echo branch; return; }   # a monorepo product reads its own folder
   case "${IMMUTABLE_RELEASES:-auto}" in
     on) _LIVE_MODE=branch ;; off) _LIVE_MODE=release ;;
     *) if [ "$(gh api "repos/$REPO/immutable-releases" -q .enabled 2>/dev/null)" = true ]; then _LIVE_MODE=branch; else _LIVE_MODE=release; fi ;;
@@ -200,7 +201,7 @@ live_mode() {
   echo "$_LIVE_MODE"
 }
 # live_get NAME OUT: the branch copy of NAME (latest.json or beta.json) into OUT.
-live_get() { gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/$1?ref=$LIVE_BRANCH" > "$2" 2>/dev/null && [ -s "$2" ]; }
+live_get() { gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/${LIVE_DIR:+$LIVE_DIR/}$1?ref=$LIVE_BRANCH" > "$2" 2>/dev/null && [ -s "$2" ]; }
 # live_put FILE NAME: write FILE (and FILE.sig) to the branch as NAME. Creates the branch (no history, just these files).
 live_put() {
   if ! gh api "repos/$REPO/git/ref/heads/$LIVE_BRANCH" >/dev/null 2>&1; then
@@ -210,7 +211,7 @@ live_put() {
     c=$(gh api -X POST "repos/$REPO/git/commits" -f "message=shipcrate: live manifests" -f "tree=$t" -q .sha) &&
     gh api -X POST "repos/$REPO/git/refs" -f "ref=refs/heads/$LIVE_BRANCH" -f "sha=$c" >/dev/null || { echo "✗ couldn't create the $LIVE_BRANCH branch" >&2; return 1; }
   fi
-  for pair in "$1:$2" "$1.sig:$2.sig"; do
+  for pair in "$1:${LIVE_DIR:+$LIVE_DIR/}$2" "$1.sig:${LIVE_DIR:+$LIVE_DIR/}$2.sig"; do
     src=${pair%%:*}; dst=${pair#*:}; [ -f "$src" ] || continue
     old=$(gh api "repos/$REPO/contents/$dst?ref=$LIVE_BRANCH" -q .sha 2>/dev/null || true)
     gh api -X PUT "repos/$REPO/contents/$dst" -f "message=shipcrate: $dst" -f "branch=$LIVE_BRANCH" \
