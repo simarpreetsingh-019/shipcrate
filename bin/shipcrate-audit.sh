@@ -27,11 +27,13 @@ fi
 
 # ---------- the project
 REPO=$(git remote get-url origin 2>/dev/null | sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##' || true)
-LANGS=""; [ -f Cargo.toml ] && LANGS="$LANGS rust"; [ -f go.mod ] && LANGS="$LANGS go"; [ -f pyproject.toml ] && LANGS="$LANGS python"
+LANGS=""; [ -f Cargo.toml ] && LANGS="$LANGS rust"; [ -f go.mod ] && LANGS="$LANGS go"
+{ [ -f pyproject.toml ] || [ -f setup.py ] || [ -f requirements.txt ] || ls ./*.spec >/dev/null 2>&1; } && LANGS="$LANGS python"
 TC=$(tauri_conf); [ -n "$TC" ] && LANGS="$LANGS tauri"
 [ -f package.json ] && LANGS="$LANGS node"; { [ -f Package.swift ] || ls ./*.xcodeproj >/dev/null 2>&1; } && LANGS="$LANGS swift"
 NAME=$(manifest_meta name 2>/dev/null || basename "$PWD"); DECL=$(manifest_meta version 2>/dev/null || true)
 [ $MD = 1 ] && printf '## shipcrate audit: %s\n\n' "$NAME" || printf 'shipcrate audit: %s\n' "$NAME"
+[ -z "$DECL" ] && git tag -l | grep -qE '[0-9]+\.[0-9]+\.[0-9]+' && DECL="none in files (from git tags)"
 nt "repository: ${REPO:-none (no GitHub remote)} · language:${LANGS:- unknown} · declared version: ${DECL:-none}"
 GH=0; [ -n "$REPO" ] && command -v gh >/dev/null && gh auth status >/dev/null 2>&1 && GH=1
 
@@ -130,7 +132,9 @@ else
   NEW=$(printf '%s\n' "$L" | grep -c 'would write' || true); KEEP=$(printf '%s\n' "$L" | grep -c 'exists (would ask)' || true)
   BY=$(printf '%s\n' "$L" | sed -n 's/^  adopting: //p')
   [ -n "$BY" ] && nt "$BY"
-  ok "adds $NEW file(s); changes none of yours ($KEEP existing file(s) kept as they are)"
+  if [ "$NEW" = 0 ]; then
+    no "couldn't simulate adopting: $(printf '%s\n' "$L" | grep -m1 -E '✗|shipcrate:|missing|must be' | sed 's/^ *//' | cut -c1-120)"
+  else ok "adds $NEW file(s); changes none of yours ($KEEP existing file(s) kept as they are)"; fi
   CL=$(printf '%s\n' "$L" | sed -n 's/^  exists (would ask)  \(scripts\/[a-z-]*\.sh\)$/\1/p' | tr '\n' ' ')
   [ -n "$CL" ] && wn "your own ${CL% } share names with shipcrate's scripts: they stay yours, and shipcrate won't run them (rename yours to use shipcrate's)"
   [ -n "$PIPE$WF" ] && nt "your builds, file names, tags, Homebrew tap and changelog stay with ${PIPE:-your workflow}; no extra git tags"

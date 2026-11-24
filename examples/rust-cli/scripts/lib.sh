@@ -104,6 +104,9 @@ asset_for() {
   case "$os" in macos) goos=darwin; Goos=Darwin ;; linux) goos=linux; Goos=Linux ;; windows) goos=windows; Goos=Windows ;; *) goos=$os; Goos=$os ;; esac
   case "$ar" in x64) uarch=x86_64; goarch=amd64 ;; *) uarch=$ar; goarch=$ar ;; esac
   src=$ASSET; case "$1" in windows-*) [ -n "${ASSET_WINDOWS:-}" ] && src=$ASSET_WINDOWS ;; esac
+  # a name for one platform (hand-named releases: ASSET_macos_x64='Mouser-macOS-intel.zip') wins, used as written
+  eval "one=\${ASSET_$(printf '%s' "$1" | tr '-' '_'):-}"
+  [ -n "$one" ] && { printf '%s' "$one" | sed "s/{version}/${V:-}/g; s/{tag}/${TAG_PREFIX-v}${V:-}/g"; echo; return 0; }
   a=$(printf '%s' "$src" | sed "s/{target}/$1/g; s/{triple}/$(target_triple "$1")/g; s/{tag}/${TAG_PREFIX-v}${V:-}/g; s/{version}/${V:-}/g; s/{os}/$os/g; s/{arch}/$ar/g; s/{uarch}/$uarch/g; s/{goos}/$goos/g; s/{Goos}/$Goos/g; s/{goarch}/$goarch/g")
   case "$1" in windows-*) [ -n "${ASSET_WINDOWS:-}" ] || \
     case "$a" in *.tar.gz|*.tgz|*.tar.xz) a=$(printf '%s' "$a" | sed 's/\.tar\.gz$/.zip/; s/\.tgz$/.zip/; s/\.tar\.xz$/.zip/') ;;

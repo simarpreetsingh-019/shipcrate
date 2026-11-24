@@ -242,6 +242,12 @@ BJ="$WORK/binjs"; mkdir -p "$BJ"; printf '{\n\t"name": "apify-cli",\n\t"version"
 sh bin/shipcrate init "$BJ" --yes --type cli --lang node --repo o/apify-cli --tap none >/dev/null
 grep -q "^BINARY='ast-grep'" "$BN/release.conf" && grep -q "^BINARY='apify'" "$BJ/release.conf" \
   && ok "binary = the command users type (Cargo [[bin]] in a workspace; package.json bin matching the package)" || bad "binary names: $(grep -h '^BINARY' "$BN/release.conf" "$BJ/release.conf" | tr '\n' ' ')"
+# Hand-named releases (TomBadash/Mouser): one name per platform; and audit says when it can't simulate adopting
+( cd "$AD" && . scripts/lib.sh && ASSET='x-{target}.zip' ASSET_macos_x64='Mouser-macOS-intel.zip' && V=1.0.0 && export ASSET_macos_x64 \
+  && [ "$(asset_for macos-x64)" = Mouser-macOS-intel.zip ] && [ "$(asset_for macos-arm64)" = x-macos-arm64.zip ] ) \
+  && ok "ASSET_<target>: a name for one platform wins over the pattern" || bad "per-platform ASSET names"
+NL="$WORK/nolang"; mkdir -p "$NL"; echo "readme" > "$NL/README.md"; ( cd "$NL" && git init -q )
+( cd "$NL" && sh "$K/bin/shipcrate" audit 2>&1 | grep -q "couldn't simulate adopting" ) && ok "audit says when it can't simulate adopting (no false 'adds 0 files')" || bad "audit hid a failed simulation"
 ANO="$WORK/ad-no"; mkdir -p "$ANO"; cp "$AD/Cargo.toml" "$AD/dist-workspace.toml" "$ANO/"
 sh bin/shipcrate init "$ANO" --yes --no-adopt --type cli --lang rust --repo o/xl >/dev/null
 grep -q "^RELEASE_BY='shipcrate'" "$ANO/release.conf" && [ -f "$ANO/.github/workflows/release.yml" ] && ok "--no-adopt keeps shipcrate's own release workflow" || bad "--no-adopt ignored"

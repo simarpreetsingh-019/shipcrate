@@ -367,7 +367,7 @@ GUESS_REPO=$(git -C "$TARGET" remote get-url origin 2>/dev/null | sed -E 's#^(ht
 GUESS_LANG=""
 [ -f "$TARGET/Cargo.toml" ] && GUESS_LANG=rust
 [ -f "$TARGET/Package.swift" ] || ls "$TARGET"/*.xcodeproj >/dev/null 2>&1 && GUESS_LANG=${GUESS_LANG:-swift}
-[ -f "$TARGET/pyproject.toml" ] && GUESS_LANG=${GUESS_LANG:-python}
+{ [ -f "$TARGET/pyproject.toml" ] || [ -f "$TARGET/setup.py" ] || [ -f "$TARGET/requirements.txt" ]; } && GUESS_LANG=${GUESS_LANG:-python}
 [ -f "$TARGET/package.json" ] && GUESS_LANG=${GUESS_LANG:-node}
 [ -f "$TARGET/go.mod" ] && GUESS_LANG=${GUESS_LANG:-go}
 
