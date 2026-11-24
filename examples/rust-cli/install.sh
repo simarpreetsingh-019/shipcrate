@@ -70,6 +70,10 @@ else
   if [ ! -f "$TMP/x/$BINARY" ]; then
     set -- "$TMP"/x/*/"$BINARY"; [ $# = 1 ] && [ -f "$1" ] && [ ! -L "$1" ] && mv "$1" "$TMP/x/$BINARY"
   fi
+  if [ ! -f "$TMP/x/$BINARY" ]; then   # an archive holding exactly one file (named by version or commit): that's the program
+    ONE=$(find "$TMP/x" -maxdepth 2 -type f | grep -vE '/(README|LICENSE|CHANGELOG)[^/]*$' || true)
+    [ "$(printf '%s\n' "$ONE" | grep -c .)" = 1 ] && [ ! -L "$ONE" ] && mv "$ONE" "$TMP/x/$BINARY"
+  fi
   [ -f "$TMP/x/$BINARY" ] && [ ! -L "$TMP/x/$BINARY" ] || fail "no $BINARY inside the archive."
   DEST="${INSTALL_DIR:-}"; if [ -z "$DEST" ]; then if [ -w /usr/local/bin ]; then DEST=/usr/local/bin; else DEST="$HOME/.local/bin"; fi; fi
   mkdir -p "$DEST"

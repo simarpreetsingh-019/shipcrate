@@ -147,7 +147,7 @@ if [ $PLAN = 1 ]; then
     have=$(gh release view "$LAST_STABLE" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
     if [ -n "$have" ]; then
       for t in $TARGETS; do n=$(V="$(tag_version "$LAST_STABLE")" asset_for "$t")
-        printf '%s\n' "$have" | grep -qxF "$n" || guard "ASSET doesn't match $RELEASE_BY's file names: $LAST_STABLE has no $n (see its files: gh release view $LAST_STABLE)"; done
+        printf '%s\n' "$have" | while IFS= read -r h; do case "$h" in $n) echo y ;; esac; done | grep -q y || guard "ASSET doesn't match $RELEASE_BY's file names: $LAST_STABLE has no $n (see its files: gh release view $LAST_STABLE)"; done
     fi
   fi
   [ "${RELEASE_BY:-shipcrate}" = shipcrate ] || row "Built by" "$RELEASE_BY (your pipeline); shipcrate-manifest writes latest.json from its files"

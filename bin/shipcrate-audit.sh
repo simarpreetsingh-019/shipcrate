@@ -30,6 +30,7 @@ REPO=$(git remote get-url origin 2>/dev/null | sed -E 's#^(https://github.com/|g
 LANGS=""; [ -f Cargo.toml ] && LANGS="$LANGS rust"; [ -f go.mod ] && LANGS="$LANGS go"
 { [ -f pyproject.toml ] || [ -f setup.py ] || [ -f requirements.txt ] || ls ./*.spec >/dev/null 2>&1; } && LANGS="$LANGS python"
 TC=$(tauri_conf); [ -n "$TC" ] && LANGS="$LANGS tauri"
+[ -z "$LANGS" ] && { [ -f Makefile ] || [ -f CMakeLists.txt ] || [ -f meson.build ] || [ -f build.zig ]; } && LANGS=" other"
 [ -f package.json ] && LANGS="$LANGS node"; { [ -f Package.swift ] || ls ./*.xcodeproj >/dev/null 2>&1; } && LANGS="$LANGS swift"
 NAME=$(manifest_meta name 2>/dev/null || basename "$PWD"); DECL=$(manifest_meta version 2>/dev/null || true)
 [ $MD = 1 ] && printf '## shipcrate audit: %s\n\n' "$NAME" || printf 'shipcrate audit: %s\n' "$NAME"

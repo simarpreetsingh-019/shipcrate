@@ -122,6 +122,9 @@ release_tags() {
 }
 tag_version() { printf '%s' "${1#"${TAG_PREFIX-v}"}"; }   # srgn-v0.14.4 → 0.14.4
 
+# The file in dist/ for a target: asset_for, with a * name resolved to the one file built or downloaded there.
+dist_asset() { a=$(asset_for "$1"); case "$a" in *"*"*) a=$(cd dist 2>/dev/null && for f in $a.sha256; do [ -f "$f" ] && echo "${f%.sha256}"; done | head -1) ;; esac; printf '%s' "$a"; }
+
 # Is this release file the program itself (no archive)?
 is_raw_asset() { case "$1" in *.tar.gz|*.tgz|*.tar.xz|*.zip) return 1 ;; *) return 0 ;; esac; }
 target_triple() {

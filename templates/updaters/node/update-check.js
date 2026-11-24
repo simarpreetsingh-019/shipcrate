@@ -284,7 +284,15 @@ function unpackedBinary(dir, file) {
   if (regular(path.join(dir, file))) return path.join(dir, file);
   const found = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory())
     .map((e) => path.join(dir, e.name, file)).filter(regular);
-  return found.length === 1 ? found[0] : null;
+  if (found.length === 1) return found[0];
+  // exactly one file in the archive (named by version or commit): that's the program
+  const all = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isFile() && !/\.(zip|gz|xz|tgz)$/.test(e.name)) all.push(p);
+    else if (e.isDirectory()) for (const f of fs.readdirSync(p, { withFileTypes: true })) if (f.isFile()) all.push(path.join(p, f.name));
+  }
+  return all.length === 1 ? all[0] : null;
 }
 
 async function upgradeAt(exe, current, rollback, p) {

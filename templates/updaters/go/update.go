@@ -568,7 +568,7 @@ func memberOK(name, binary string) bool {
 			parts = append(parts, p)
 		}
 	}
-	return len(parts) >= 1 && len(parts) <= 2 && parts[len(parts)-1] == binary && !strings.Contains(name, "..")
+	return len(parts) >= 1 && len(parts) <= 2 && (binary == "*" || parts[len(parts)-1] == binary) && !strings.Contains(name, "..")
 }
 
 // Payload: the program's bytes from a .tar.gz, .tar.xz (via tar) or .zip; a file that isn't an archive is the program.
@@ -633,11 +633,15 @@ func Payload(assetName string, data []byte, binary string) ([]byte, error) {
 	default:
 		return data, nil // the release file is the program itself
 	}
+	if len(found) == 0 && binary != "*" {
+		return Payload(assetName, data, "*") // exactly one file in the archive (named by version or commit): the program
+	}
 	if len(found) != 1 {
 		return nil, errors.New("couldn't unpack the release")
 	}
 	return found[0], nil
 }
+
 
 func tarMembers(t *tar.Reader, binary string) ([][]byte, error) {
 	var found [][]byte

@@ -370,6 +370,7 @@ GUESS_LANG=""
 { [ -f "$TARGET/pyproject.toml" ] || [ -f "$TARGET/setup.py" ] || [ -f "$TARGET/requirements.txt" ]; } && GUESS_LANG=${GUESS_LANG:-python}
 [ -f "$TARGET/package.json" ] && GUESS_LANG=${GUESS_LANG:-node}
 [ -f "$TARGET/go.mod" ] && GUESS_LANG=${GUESS_LANG:-go}
+{ [ -f "$TARGET/Makefile" ] || [ -f "$TARGET/CMakeLists.txt" ] || [ -f "$TARGET/meson.build" ] || [ -f "$TARGET/build.zig" ]; } && GUESS_LANG=${GUESS_LANG:-other}
 
 # The project's own manifest knows its name and description (dist reads Cargo.toml the same way).
 META_NAME=$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest_meta name 2>/dev/null || true)
@@ -378,7 +379,7 @@ ask NAME "Product name" "${META_NAME:-$(basename "$TARGET")}"
 ask TYPE "Type: app (macOS .app) or cli" "cli"
 case "$TYPE" in app|cli) ;; *) die "--type must be app or cli" ;; esac
 ask KLANG "Language: rust, swift, python, node or go" "${GUESS_LANG:-$([ "$TYPE" = app ] && echo swift || echo rust)}"
-case "$KLANG" in rust|swift|python|node|go) ;; *) die "--lang must be rust, swift, python, node or go" ;; esac
+case "$KLANG" in rust|swift|python|node|go|other) ;; *) die "--lang must be rust, swift, python, node, go or other (any other language: no updater, the rest of shipcrate)" ;; esac
 [ "$TYPE" = app ] && [ "$KLANG" != swift ] && die "app type supports swift (macOS .app); use --type cli for $KLANG"
 TOKEN=$(printf '%s' "$NAME" | tr 'A-Z ' 'a-z-' | tr -cd 'a-z0-9._-')
 [ -n "$TOKEN" ] || die "product name needs letters or digits"
@@ -413,6 +414,8 @@ else
             BUILD_CMD="mkdir -p build && python3 -m zipapp src -m \"$MODULE.__main__:main\" -p \"/usr/bin/env python3\" -o build/$BINARY"
             ARTIFACT="build/$BINARY"
             VERSION_CMD=auto ;;
+    other)  D_TARGETS="macos-arm64 linux-x64"; ASSET="$TOKEN-{target}.tar.gz"; RUNNER=ubuntu-latest
+            BUILD_CMD="make"; ARTIFACT="$BINARY"; VERSION_CMD=':' ;;   # any language: your build, no shipcrate updater
     go)     D_TARGETS="macos-arm64 macos-x64 linux-x64 linux-arm64 windows-x64"; ASSET="$TOKEN-{target}.tar.gz"; RUNNER=ubuntu-latest
             BUILD_CMD="go build -trimpath -ldflags \"-s -w -X main.version=\$V\" -o build/$BINARY ."; ARTIFACT="build/$BINARY"
             VERSION_CMD=':' ;;   # Go: the version comes from the tag at build time (-ldflags -X main.version)
@@ -649,10 +652,12 @@ case "$KLANG" in
   node)   W1='const update = require("./updater/update-check"); then: await update.notify(version)' ;;
   go)     W1='move updater/update.go to internal/update/, then: update.Notify(version)' ;;
   swift)  W1='add updater/Updater.swift to your target, then UpdateButton(updater: Updater.shared) in your UI' ;;
+  *)      W1='' ;;
 esac
 OWNCHECK=$(grep -rlsE 'releases/latest|latest\.json|self_update|selfupdate|axoupdater' --include='*.rs' --include='*.go' --include='*.py' --include='*.js' --include='*.ts' "$TARGET" 2>/dev/null \
   | grep -vE '/(updater|tests/shipcrate|node_modules|target|dist|scripts)/' | head -1 | sed "s#^$TARGET/##")
 if [ "${SPARKLE:-0}" = 1 ] || [ "${TAURI:-0}" = 1 ]; then say "  2. Nothing to wire: $([ "${TAURI:-0}" = 1 ] && echo Tauri || echo Sparkle) already updates your app (shipcrate adds no second updater)."
+elif [ -z "$W1" ]; then say "  2. No shipcrate updater for this language: latest.json (rollout, yank, required updates, announcements) is there for your own update check or servers."
 elif [ -n "$OWNCHECK" ]; then say "  2. You already check for updates ($OWNCHECK): keep it, or switch to updater/ for rollout, yank and required updates (don't run both)."
 else say "  2. Wire in the update check (one line), e.g. $W1"; fi
 say "  3. Signed updates (recommended): shipcrate keygen"

@@ -248,6 +248,12 @@ grep -q "^BINARY='ast-grep'" "$BN/release.conf" && grep -q "^BINARY='apify'" "$B
   && ok "ASSET_<target>: a name for one platform wins over the pattern" || bad "per-platform ASSET names"
 NL="$WORK/nolang"; mkdir -p "$NL"; echo "readme" > "$NL/README.md"; ( cd "$NL" && git init -q )
 ( cd "$NL" && sh "$K/bin/shipcrate" audit 2>&1 | grep -q "couldn't simulate adopting" ) && ok "audit says when it can't simulate adopting (no false 'adds 0 files')" || bad "audit hid a failed simulation"
+# Any language (a C project with a Makefile: hax): --lang other, no updater; and * in names (music-rpc's commit hash)
+OT="$WORK/other"; mkdir -p "$OT"; printf 'all:\n\tcc -o ot main.c\n' > "$OT/Makefile"
+sh bin/shipcrate init "$OT" --yes --name ot --type cli --repo o/ot --tap none >/dev/null 2>&1
+grep -q "^KIT_LANG='other'" "$OT/release.conf" && [ ! -d "$OT/updater" ] && ( cd "$OT" && git init -q && sh tests/shipcrate/run.sh >/dev/null 2>&1 ) \
+  && ok "any language (Makefile): --lang other, no updater, shipped tests pass" || bad "--lang other"
+( cd "$AD" && . scripts/lib.sh && ASSET='m-*-{triple}.zip' && V=1.0.0 && [ "$(asset_for macos-arm64)" = 'm-*-aarch64-apple-darwin.zip' ] ) && ok "names may hold * (resolved against the release, exactly one match)" || bad "wildcard names"
 ANO="$WORK/ad-no"; mkdir -p "$ANO"; cp "$AD/Cargo.toml" "$AD/dist-workspace.toml" "$ANO/"
 sh bin/shipcrate init "$ANO" --yes --no-adopt --type cli --lang rust --repo o/xl >/dev/null
 grep -q "^RELEASE_BY='shipcrate'" "$ANO/release.conf" && [ -f "$ANO/.github/workflows/release.yml" ] && ok "--no-adopt keeps shipcrate's own release workflow" || bad "--no-adopt ignored"

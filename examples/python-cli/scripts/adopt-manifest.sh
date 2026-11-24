@@ -12,13 +12,22 @@ TAG="${1:?usage: adopt-manifest.sh <tag> [--no-upload]}"; UPLOAD=1; [ "${2:-}" =
 V="${TAG#"${TAG_PREFIX-v}"}"; export V   # srgn-v0.14.4 with TAG_PREFIX=srgn-v → 0.14.4
 die() { echo "✗ $*"; exit 1; }
 PRE=0; case "$V" in *-*) PRE=1 ;; esac
+# matching PATTERN: the release files that match (a * pattern), leaving out checksum and signature files
+matching() { printf '%s\n' "$have" | while IFS= read -r h; do
+  case "$h" in *.sha256|*.sig|*.pem|*.asc) continue ;; esac
+  case "$h" in $1) echo "$h" ;; esac; done; }
+set -f   # names may hold * (matched against the release's files, never against local files)
 WANT=""; [ "$ASSET" = none ] || for t in $TARGETS; do WANT="$WANT $(asset_for "$t")"; done   # none: notices only (npm, PyPI…)
 echo "→ $TAG: ${WANT:+waiting for$WANT}${WANT:-no downloads (ASSET=none): update notices only}"
 i=0; max=$(( ${WAIT_MINUTES:-40} * 4 ))
 while :; do
   have=$(gh release view "$TAG" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
-  missing=""; [ -n "$WANT" ] || break; for a in $WANT; do printf '%s\n' "$have" | grep -qxF "$a" || missing="$missing $a"; done
-  [ -z "$missing" ] && break
+  missing=""; RES=""; [ -n "$WANT" ] || break
+  for a in $WANT; do   # a name with * (music-rpc-*-aarch64-apple-darwin.zip) must match exactly one file
+    m=$(matching "$a")
+    [ "$(printf '%s\n' "$m" | grep -c .)" = 1 ] && RES="$RES $m" || missing="$missing $a"
+  done
+  [ -z "$missing" ] && { WANT=${RES# }; break; }
   i=$((i+1)); [ $i -lt $max ] || die "these files never appeared on $TAG:$missing (ASSET in release.conf must match the names your pipeline publishes: {target} {triple} {tag})"
   sleep 15
 done

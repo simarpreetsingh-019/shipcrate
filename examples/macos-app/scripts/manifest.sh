@@ -33,7 +33,8 @@ BASE="https://github.com/$REPO/releases/download/$TG"
   printf '  "notes": %s,\n  "assets": {' "$( (cat dist/notes.md 2>/dev/null || true) | json_string)"
   sep=""
   for t in $TARGETS; do
-    a=$(asset_for "$t"); [ -f "dist/$a.sha256" ] || continue
+    a=$(dist_asset "$t")   # a * name resolves to the one file there
+    [ -n "$a" ] && [ -f "dist/$a.sha256" ] || continue
     printf '%s\n    "%s": { "name": "%s", "url": "%s/%s", "sha256": "%s" }' "$sep" "$t" "$a" "$BASE" "$a" "$(cut -d' ' -f1 "dist/$a.sha256")"
     sep=","
   done

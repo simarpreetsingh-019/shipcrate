@@ -26,7 +26,7 @@ done
 
 # a fake build for this machine (or the single target)
 set -- $TARGETS; T=$1; for t in $TARGETS; do [ "$t" = "$(host_target)" ] && T=$t; done
-V=9.9.9; A=$(asset_for "$T"); mkdir -p dist stage   # V: names may contain {tag}
+V=9.9.9; A=$(asset_for "$T" | sed 's/\*/0abc123/g'); mkdir -p dist stage   # V: names may contain {tag}; a * stands for a commit
 if [ "$TYPE" = cli ]; then
   printf '#!/bin/sh\necho test-9.9.9\n' > "stage/$BINARY"; chmod 755 "stage/$BINARY"
   case "$A" in

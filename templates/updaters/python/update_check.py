@@ -463,9 +463,15 @@ def _payload(asset_name, data, binary):
     if asset_name.endswith(".zip"):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             names = [n for n in z.namelist() if _member_ok(n, binary) and not n.endswith("/")]
+            if not names:   # exactly one file in the archive: that's the program
+                files = [n for n in z.namelist() if not n.endswith("/") and n.count("/") <= 1 and ".." not in n]
+                names = files if len(files) == 1 else []
             return z.read(names[0]) if len(names) == 1 else None
     with tarfile.open(fileobj=io.BytesIO(data)) as t:
         ms = [m for m in t.getmembers() if _member_ok(m.name, binary) and m.isfile()]
+        if not ms:   # exactly one file in the archive (named by version or commit): that's the program
+            files = [m for m in t.getmembers() if m.isfile() and len([p for p in m.name.split("/") if p not in ("", ".")]) <= 2 and ".." not in m.name]
+            ms = files if len(files) == 1 else []
         f = t.extractfile(ms[0]) if len(ms) == 1 else None
         return f.read() if f else None
 

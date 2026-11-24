@@ -13,7 +13,7 @@ NEW=$(awk -v v="$V" '$0 ~ "^## \\[?v?"v"\\]?([ ]|$)" {on=1; next} on && /^## / {
 printf "## What's new\n\n%s\n" "${NEW:-${EXTRA:-See the commits since the last release.}}"
 [ -n "$EXTRA" ] && [ -n "$NEW" ] && printf '\n%s\n' "$EXTRA"
 SUMS=""
-for t in $TARGETS; do a=$(asset_for "$t"); [ -f "dist/$a.sha256" ] && SUMS="$SUMS
+for t in $TARGETS; do a=$(dist_asset "$t"); [ -f "dist/$a.sha256" ] && SUMS="$SUMS
 | \`$t\` | \`$a\` | \`$(cut -d' ' -f1 "dist/$a.sha256")\` |"; done
 [ -n "$SUMS" ] && printf '\n**SHA-256**\n\n| Platform | File | SHA-256 |\n|---|---|---|%s\n' "$SUMS"
 printf '\n**Verify a download:** `shasum -a 256 -c SHA256SUMS --ignore-missing` · `gh attestation verify <file> --repo %s` · or with Sigstore: `cosign verify-blob --bundle <file>.sigstore.json --certificate-identity-regexp "^https://github.com/%s/" --certificate-oidc-issuer https://token.actions.githubusercontent.com <file>`. What'"'"'s inside: `%s.sbom.spdx.json`.\n' "$REPO" "$REPO" "$TOKEN"

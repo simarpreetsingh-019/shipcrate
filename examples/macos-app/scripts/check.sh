@@ -65,6 +65,8 @@ case "$KIT_LANG" in
     elif [ -d tests ] && grep -rqsE '^(import|from) pytest' tests; then step "tests (need pytest: $PY -m pip install pytest)" false
     elif [ -d tests ]; then step "tests (unittest)" $PY -m unittest discover -q -s tests
     else skip "tests" "no tests/ folder"; fi ;;
+  other)
+    printf "• %-46s– your own CI builds and tests this language (add steps here if you like)\n" "build and tests" ;;
   go)
     step "build"                     go build ./...
     step "tests"                     go test ./... ;;

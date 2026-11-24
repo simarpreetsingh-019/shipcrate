@@ -882,7 +882,17 @@ fn unpacked_binary(dir: &Path, file: &str) -> Option<PathBuf> {
     let found: Vec<PathBuf> = fs::read_dir(dir).ok()?.flatten()
         .filter(|e| fs::symlink_metadata(e.path()).map(|m| m.file_type().is_dir()).unwrap_or(false))
         .map(|e| e.path().join(file)).filter(|p| regular(p)).collect();
-    if found.len() == 1 { found.into_iter().next() } else { None }
+    if found.len() == 1 { return found.into_iter().next(); }
+    // exactly one file in the archive (named by version or commit, e.g. music-rpc-86b9922-aarch64-apple-darwin)
+    let mut all: Vec<PathBuf> = Vec::new();
+    for e in fs::read_dir(dir).ok()?.flatten() {
+        let p = e.path();
+        if regular(&p) && !p.extension().map(|x| x == "zip" || x == "gz" || x == "xz" || x == "tgz").unwrap_or(false) { all.push(p); }
+        else if fs::symlink_metadata(&p).map(|m| m.file_type().is_dir()).unwrap_or(false) {
+            for f in fs::read_dir(&p).ok()?.flatten() { if regular(&f.path()) { all.push(f.path()); } }
+        }
+    }
+    if all.len() == 1 { all.into_iter().next() } else { None }
 }
 
 pub fn upgrade_at(exe: &Path, current: &str, rollback: bool, p: &Policy) -> Result<String, String> {
@@ -1125,6 +1135,9 @@ mod tests {
         fs::create_dir_all(root.join("deep/a/b")).unwrap();
         fs::write(root.join("deep/a/b").join(BINARY), "x").unwrap();
         assert!(unpacked_binary(&root.join("deep"), BINARY).is_none()); // deeper than one folder: refuse
+        fs::create_dir_all(root.join("single")).unwrap();
+        fs::write(root.join("single").join("music-rpc-86b9922-aarch64-apple-darwin"), "one").unwrap();
+        assert!(unpacked_binary(&root.join("single"), BINARY).is_some()); // the only file is the program
         let _ = fs::remove_dir_all(&root);
     }
 
