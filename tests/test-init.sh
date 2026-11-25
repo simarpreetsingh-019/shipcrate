@@ -217,7 +217,17 @@ printf 'MARKETING_VERSION = 2.4.3;\nPRODUCT_BUNDLE_IDENTIFIER = com.example.app;
 out=$(sh bin/shipcrate init "$SP" --yes --name App --type app --lang swift --repo o/app --bundle-id com.example.app --tap none 2>&1)
 [ ! -e "$SP/updater/Updater.swift" ] && printf '%s' "$out" | grep -q 'Sparkle: your app keeps updating through Sparkle' && ( cd "$SP" && . scripts/lib.sh && [ "$(manifest_meta version)" = 2.4.3 ] ) \
   && ok "Sparkle app: no second updater, version from MARKETING_VERSION" || bad "Sparkle app got a second updater (or no version)"
+# An Xcode project that builds a Mac app (exelban/stats), no --type or --bundle-id: an app, its own bundle id
+XA="$WORK/xcode-app"; mkdir -p "$XA/Stats.xcodeproj"
+printf 'productType = "com.apple.product-type.application";\nSDKROOT = macosx;\nPRODUCT_BUNDLE_IDENTIFIER = eu.example.Stats;\nPRODUCT_BUNDLE_IDENTIFIER = eu.example.Stats.Widgets;\n' > "$XA/Stats.xcodeproj/project.pbxproj"
+sh bin/shipcrate init "$XA" --yes --name Stats --repo o/stats --tap none >/dev/null 2>&1
+grep -q "^TYPE='app'" "$XA/release.conf" && grep -q "^BUNDLE_ID='eu.example.Stats'" "$XA/release.conf" \
+  && ok "Xcode Mac app detected as an app, bundle id from the project" || bad "Xcode Mac app: $(grep -E '^(TYPE|BUNDLE_ID)=' "$XA/release.conf" 2>/dev/null | tr '\n' ' ')"
 # A project's own scripts/release.sh (kalfasyan/desto): shipcrate must never run it
+XS="$WORK/xcode-pkg"; mkdir -p "$XS/T.xcodeproj"; cp "$XA/Stats.xcodeproj/project.pbxproj" "$XS/T.xcodeproj/"
+printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "t", products: [.executable(name: "t", targets: ["T"])], targets: [.executableTarget(name: "T")])\n' > "$XS/Package.swift"
+sh bin/shipcrate init "$XS" --yes --name t --repo o/t --tap none >/dev/null 2>&1
+grep -q "^TYPE='cli'" "$XS/release.conf" && ok "a Swift package program with a companion app stays a cli (SwiftFormat)" || bad "SwiftFormat-like: $(grep '^TYPE=' "$XS/release.conf" 2>/dev/null)"
 OR="$WORK/own-release"; mkdir -p "$OR/scripts"; printf '#!/bin/sh\ntouch "%s/OWN-RELEASE-RAN"\n' "$WORK" > "$OR/scripts/release.sh"
 sh bin/shipcrate init "$OR" --yes --name orr --type cli --lang python --repo o/orr --tap none >/dev/null
 ( cd "$OR" && git init -q && sh "$K/bin/shipcrate" plan 1.0.0 >/dev/null 2>&1 ); [ ! -e "$WORK/OWN-RELEASE-RAN" ] && ok "shipcrate never runs a project's own scripts/release.sh" || bad "shipcrate ran the project's own release.sh!"

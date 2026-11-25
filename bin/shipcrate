@@ -387,7 +387,11 @@ if [ -f "$TARGET/package.json" ] && grep -q '"private"[[:space:]]*:[[:space:]]*t
   META_NAME=${GUESS_REPO#*/}; META_NAME=${META_NAME:-$(basename "$TARGET")}; META_DESC=""
 fi
 ask NAME "Product name" "${META_NAME:-$(basename "$TARGET")}"
-ask TYPE "Type: app (macOS .app) or cli" "cli"
+# an Xcode project that builds a macOS application is an app (Stats); a Swift package or anything else is a cli
+GUESS_TYPE=cli; PBX=$(ls "$TARGET"/*.xcodeproj/project.pbxproj 2>/dev/null | head -1)
+if [ -n "$PBX" ] && grep -q 'com.apple.product-type.application"*;' "$PBX" && grep -q 'SDKROOT = macosx' "$PBX" \
+   && ! grep -qs '\.executable(' "$TARGET/Package.swift"; then GUESS_TYPE=app; fi   # SwiftFormat: a package program + a companion app
+ask TYPE "Type: app (macOS .app) or cli" "$GUESS_TYPE"
 case "$TYPE" in app|cli) ;; *) die "--type must be app or cli" ;; esac
 ask KLANG "Language: rust, swift, python, node or go" "${GUESS_LANG:-$([ "$TYPE" = app ] && echo swift || echo rust)}"
 case "$KLANG" in rust|swift|python|node|go|other) ;; *) die "--lang must be rust, swift, python, node, go or other (any other language: no updater, the rest of shipcrate)" ;; esac
@@ -400,6 +404,8 @@ OWNER=${REPO%%/*}
 ask TAP "Homebrew tap repository (owner/homebrew-name, or none)" "$OWNER/homebrew-$TOKEN"
 [ "$TAP" = none ] || echo "$TAP" | grep -Eq '^[A-Za-z0-9_.-]+/homebrew-[A-Za-z0-9_.-]+$' || die "--tap must look like owner/homebrew-name, or none"
 ask DESC "One-line description" "${META_DESC:-$NAME}"
+GB_ID=$( [ -n "${PBX:-}" ] && grep -oE 'PRODUCT_BUNDLE_IDENTIFIER = "?[A-Za-z0-9.-]+"?;' "$PBX" | sed -E 's/.*= "?([^";]+)"?;/\1/' | grep -v '\.[Tt]ests\?$\|[Ww]idget\|[Hh]elper\|[Ee]xtension' | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2 || true)
+if [ "$TYPE" = app ] && [ -n "$GB_ID" ]; then ask BUNDLE "Bundle identifier" "$GB_ID"; fi
 if [ "$TYPE" = app ]; then ask BUNDLE "Bundle identifier" "com.$(printf '%s' "$OWNER" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-').$TOKEN"; fi
 
 BINARY=$(cd "$TARGET" && . "$T/common/scripts/lib.sh" && manifest_binary "$TOKEN" 2>/dev/null || true)   # the command users type (ast-grep, not ast-grep-cli)
@@ -447,7 +453,7 @@ fi
 # of replacing it. No second release workflow, no second CI, its file names and Homebrew tap stay as they are; a small
 # shipcrate-manifest workflow writes latest.json from the files it publishes.
 RELEASE_BY=shipcrate; ADOPT_NOTE=""
-if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
+if [ $ADOPT_OK = 1 ]; then   # apps too: Stats builds and publishes its .dmg with its own workflow
   if [ -f "$TARGET/dist-workspace.toml" ] || grep -qsE '^\[(workspace|package)\.metadata\.dist\]' "$TARGET/Cargo.toml"; then
     RELEASE_BY=dist; DCONF="$TARGET/dist-workspace.toml"; [ -f "$DCONF" ] || DCONF="$TARGET/Cargo.toml"
     ASSET="$TOKEN-{triple}.tar.xz"; BUILD_WHERE=ci
@@ -565,6 +571,10 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
       done
       # no per-platform files on any recent release (httpie, lazyjj: PyPI and package managers)
       # (or only files no platform can be read from: httpie's old http + .deb): nothing shipcrate could install
+      DMG=$(printf '%s\n' "${NAMES:-}" | grep -iE '\.dmg$' | head -1)
+      if [ -z "$INFERRED" ] && [ "$TYPE" = app ] && [ -n "$DMG" ] && [ "$ASSET" != none ]; then
+        ASSET=none; ADOPT_NOTE="${ADOPT_NOTE}Your app ships $DMG: shipcrate's installer and cask read a zipped .app, so latest.json carries update notices only (ASSET=none); your .dmg and its updates stay as they are. "
+      fi
       if [ -z "$INFERRED" ] && [ -n "${LT:-}" ] && [ "$ASSET" != none ]; then
         ASSET=none; ADOPT_NOTE="${ADOPT_NOTE}Your recent releases have no per-platform downloads: latest.json carries update notices only (ASSET=none); set ASSET when your pipeline attaches them. "
       fi
