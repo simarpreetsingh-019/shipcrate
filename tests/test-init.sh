@@ -313,5 +313,21 @@ http.server.HTTPServer(("127.0.0.1",int(sys.argv[1])),H).serve_forever()' "$PORT
   kill $RP 2>/dev/null; wait $RP 2>/dev/null || true
 fi
 
+# Release file names → platforms (infer_assets), from real releases
+echo "• release file names"
+IA() { sh -c '. ./templates/common/scripts/lib.sh; infer_assets "$@"' sh "$@"; }
+r=$(printf 'bottom_aarch64-linux-android.tar.gz\nbottom_aarch64-unknown-linux-gnu.tar.gz\n' | IA 0.15.0)
+[ "$r" = "linux-arm64 bottom_aarch64-unknown-linux-gnu.tar.gz" ] && ok "Android builds aren't Linux (bottom)" || bad "android: $r"
+r=$(printf 'xleak-aarch64-apple-darwin-update\nxleak-aarch64-apple-darwin.tar.xz\nxleak-installer.sh\n' | IA 0)
+[ "$r" = "macos-arm64 xleak-aarch64-apple-darwin.tar.xz" ] && ok "dist's NAME-update program and installer scripts skipped (xleak)" || bad "update: $r"
+r=$(printf 'actor-1.0.0-darwin-arm64\napify-1.0.0-darwin-arm64\n' | IA 1.0.0 apify)
+[ "$r" = "macos-arm64 apify-{version}-darwin-arm64" ] && ok "several programs: the files of the one asked for (apify, not actor)" || bad "pref: $r"
+r=$(printf 'eza.exe_x86_64-pc-windows-gnu.tar.gz\neza.exe_x86_64-pc-windows-gnu.zip\n' | IA 0.23.5)
+[ "$r" = "windows-x64 eza.exe_x86_64-pc-windows-gnu.zip" ] && ok "Windows: .zip over .tar.gz (eza, supabase)" || bad "zip: $r"
+CB="$WORK/cratebins"; mkdir -p "$CB/crates/uv/src/bin" "$CB/crates/app"; printf '[package]\nname = "bottom"\n[[bin]]\nname = "btm"\n' > "$CB/Cargo.toml"; touch "$CB/crates/uv/src/bin/uv.rs"
+printf '[package]\nname = "uv"\n' > "$CB/crates/uv/Cargo.toml"
+r=$(cd "$CB" && sh -c '. "$1"/templates/common/scripts/lib.sh; manifest_binaries' sh "$K" | sort | tr '\n' ' ')
+[ "$r" = "btm uv uv " ] || [ "$r" = "btm uv " ] && ok "program names: [[bin]] (btm, not package bottom) and src/bin/uv.rs" || bad "manifest_binaries: $r"
+
 echo; [ $FAIL -eq 0 ] && echo "All init tests passed." || echo "$FAIL init test(s) failed."
 exit $FAIL

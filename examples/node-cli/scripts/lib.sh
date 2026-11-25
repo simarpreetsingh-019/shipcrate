@@ -92,12 +92,17 @@ manifest_binary() {
 # or undatum-macos-arm64; skips checksums, signatures, packages (.deb .rpm .dmg .msi .pkg .whl), source archives and
 # 32-bit or musl/gnullvm builds when a regular one exists.
 infer_assets() {
-  awk -v ver="$1" '
+  # (optional $2: the program's name; when some files start with it, only those count)
+  _in=$(cat); _p=$(printf '%s' "${2:-}" | tr 'A-Z' 'a-z')
+  _np=$( [ -n "$_p" ] && printf '%s\n' "$_in" | tr 'A-Z' 'a-z' | grep -cE "^$(printf '%s' "$_p" | sed 's/[.]/\\./g')[-_.]" || true); _np=${_np:-0}
+  printf '%s\n' "$_in" | awk -v ver="$1" -v pref="$( [ "$_np" -gt 0 ] && printf '%s' "$_p")" -v npref="$_np" '
     function lc(s) { return tolower(s) }
     /\.(sha256|sha512|sig|pem|asc|minisig|sigstore\.json|intoto\.jsonl|json|txt|deb|rpm|dmg|msi|pkg|whl|apk|appimage|AppImage|nupkg|sbom|spdx\.json)$/ { next }
+    /-update(\.exe)?$|-installer\.(sh|ps1)$/ { next }   # the dist updater program and installer scripts (xleak-…-update)
+    pref != "" && index(tolower($0), pref) != 1 && npref > 0 { next }   # several programs (apify, actor): the one asked for
     { n = $0; l = lc(n)
       os = ""; if (l ~ /(apple-darwin|darwin|macos|[^a-z]mac[^a-z]|osx)/) os = "macos"; else if (l ~ /linux/) os = "linux"; else if (l ~ /(windows|[^a-z]win(64|32)?[^a-z]|pc-windows)/) os = "windows"
-      if (os == "" || l ~ /(i686|i386|armv7|arm-unknown|gnueabi)/) next
+      if (os == "" || l ~ /(i686|i386|armv7|arm-unknown|gnueabi|android)/) next   # (android: bottom, zoxide ship linux-android)
       score = 0; if (l ~ /(musl|gnullvm|-gnu\.zip|baseline)/) score += 10; score += length(n) / 100
       if (os == "windows" && l !~ /\.(zip|exe)$/) score += 20   # Windows: .zip or .exe over .tar.gz (supabase ships both)
       ar = ""; if (l ~ /(aarch64|arm64)/) ar = "arm64"; else if (l ~ /(x86_64|amd64|x64)/) ar = "x64"
@@ -117,6 +122,23 @@ npm_wrapper() {
     grep -q '"private"[[:space:]]*:[[:space:]]*true' "$f" && continue
     sed -n 's/^[[:space:]]*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$f" | head -1; return 0
   done; return 1
+}
+
+# Every program name the project declares (Cargo [[bin]], src/bin, package names; package.json bin keys; pyproject scripts)
+manifest_binaries() {
+  for f in Cargo.toml crates/*/Cargo.toml */Cargo.toml; do [ -f "$f" ] || continue
+    # (a package name only when the crate declares no programs: bottom's package is bottom, its program btm)
+    awk '/^\[\[bin\]\]/{b=1;next} /^\[package\]/{p=1;b=0;next} /^\[/{b=0;p=0}
+         b && /^name *=/{n=$0; gsub(/^name *= *"|".*$/,"",n); bins=bins n "\n"}
+         p && /^name *=/ && pk=="" {pk=$0; gsub(/^name *= *"|".*$/,"",pk)}
+         END {if (bins != "") printf "%s", bins; else if (pk != "") print pk}' "$f"
+    for b in "$(dirname "$f")"/src/bin/*.rs; do [ -f "$b" ] && basename "$b" .rs; done
+  done
+  for f in $(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' 2>/dev/null); do
+    awk '/"bin"[[:space:]]*:[[:space:]]*\{/{o=1;next} o && /\}/{exit} o && /"/{sub(/^[[:space:]]*"/,""); sub(/".*/,""); print}' "$f"
+  done
+  [ -f pyproject.toml ] && awk '/^\[project\.scripts\]/{s=1;next} /^\[/{s=0} s && /=/{sub(/[[:space:]]*=.*/,""); gsub(/"/,""); print}' pyproject.toml
+  return 0
 }
 
 # A Tauri app's config file (src-tauri/tauri.conf.json by default; authme keeps it in core/)

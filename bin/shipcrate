@@ -535,14 +535,38 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
     if [ -z "$FORCE_BY" ] && { [ "$ASSET" != none ] || [ -n "${REGISTRY_GUESS:-}" ]; } && command -v gh >/dev/null 2>&1; then
       . "$T/common/scripts/lib.sh"
       # the newest stable release that has files (lazyjj's two newest have none)
+      LT=""
       for LT in $(timed 30 command gh release list --repo "$REPO" --exclude-pre-releases --limit 6 --json tagName -q '.[].tagName' 2>/dev/null | grep -vx channel); do
         LV=$(printf '%s' "$LT" | sed 's/^[^0-9]*//')
-        INFERRED=$(timed 30 command gh release view "$LT" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null | infer_assets "$LV" || true)
+        NAMES=$(timed 30 command gh release view "$LT" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
+        # the program the files are named after (apify ships apify-… and actor-…; rust_hdl's files say vhdl_ls): the
+        # longest declared program name some file starts with
+        FB=$( (cd "$TARGET" && manifest_binaries; echo "$BINARY") | sort -u | awk '{print length, $0}' | sort -rn | cut -d' ' -f2- | while read -r c; do
+               [ -n "$c" ] && printf '%s\n' "$NAMES" | tr 'A-Z' 'a-z' | grep -E '(darwin|macos|apple|linux|windows|win64|osx)' \
+                 | grep -vE '\.(deb|rpm|sha256|sha512|sig|asc|pem|json|txt|msi|pkg|dmg|whl|apk)$|-installer\.(sh|ps1)$|-update(\.exe)?$' | grep -qE "^$(printf '%s' "$c" | tr 'A-Z' 'a-z' | sed 's/[.]/\\./g')[-_.]" && { echo "$c"; break; }; done || true)
+        # Go has no manifest list: when GoReleaser didn't name the program, the name every file starts with (supabase_…)
+        if [ -z "$FB" ] && [ "$KLANG" = go ] && [ -z "${GB:-}" ]; then
+          FB=$(printf '%s\n' "$NAMES" | grep -E '\.(tar\.gz|zip|tgz|tar\.xz)$' | sed -E 's/[-_].*//' | sort -u)
+          [ "$(printf '%s\n' "$FB" | grep -c .)" = 1 ] && printf '%s' "$FB" | grep -qE '^[A-Za-z0-9.]+$' || FB=""
+        fi
+        [ -n "$FB" ] && [ "$FB" != "$BINARY" ] && { ADOPT_NOTE="${ADOPT_NOTE}Program name from your release files: $FB. "; BINARY=$FB; }
+        INFERRED=$(printf '%s\n' "$NAMES" | infer_assets "$LV" "$BINARY" || true)
+        # Swift tools name their macOS build after the program alone (swiftformat.zip, portable_swiftlint.zip): one
+        # universal program for both Mac chips
+        if [ "$KLANG" = swift ] && ! printf '%s\n' "$INFERRED" | grep -q '^macos-'; then
+          MU=$(printf '%s\n' "$NAMES" | grep -iE "^(portable_)?$BINARY(_macos|-macos|\.universal)?\.(zip|tar\.gz)$" | head -1)
+          [ -n "$MU" ] && INFERRED=$(printf 'macos-arm64 %s\nmacos-x64 %s\n%s\n' "$MU" "$MU" "$INFERRED" | grep . | sort)
+        fi
         [ -n "$INFERRED" ] && break
         # files, but none names a platform (broot_1.62.0.zip holds every platform's build): no per-platform installs
-        ANY=$(timed 30 command gh release view "$LT" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null | grep -E '\.(zip|tar\.gz|tgz|tar\.xz)$' | head -1)
+        ANY=$(printf '%s\n' "$NAMES" | grep -E '\.(zip|tar\.gz|tgz|tar\.xz)$' | head -1)
         if [ -n "$ANY" ]; then ASSET=none; ADOPT_NOTE="${ADOPT_NOTE}Your release $LT ships $ANY with no platform in its name (one file for every platform): latest.json carries update notices only (ASSET=none). "; break; fi
       done
+      # no per-platform files on any recent release (httpie, lazyjj: PyPI and package managers)
+      # (or only files no platform can be read from: httpie's old http + .deb): nothing shipcrate could install
+      if [ -z "$INFERRED" ] && [ -n "${LT:-}" ] && [ "$ASSET" != none ]; then
+        ASSET=none; ADOPT_NOTE="${ADOPT_NOTE}Your recent releases have no per-platform downloads: latest.json carries update notices only (ASSET=none); set ASSET when your pipeline attaches them. "
+      fi
       if [ -n "$INFERRED" ]; then
           [ -n "${REGISTRY_GUESS:-}" ] && ADOPT_NOTE=$(printf '%s' "$ADOPT_NOTE" | sed 's/Installs come from your package registry: latest.json carries update notices only (ASSET=none). //')
           TARGETS=$(printf '%s\n' "$INFERRED" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//')
