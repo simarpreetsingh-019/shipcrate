@@ -453,7 +453,8 @@ def upgrade(current, rollback=False):
 def _member_ok(name, binary):
     """The program at the top of the archive, or one folder down (dist and others pack NAME-TARGET/NAME)."""
     parts = [p for p in name.split("/") if p not in ("", ".")]
-    return parts[-1:] == [binary] and len(parts) <= 2 and ".." not in parts
+    # (or in a bin/ folder: gh_2.6.0_macOS_arm64/bin/gh)
+    return parts[-1:] == [binary] and (len(parts) <= 2 or (len(parts) == 3 and parts[1] == "bin")) and ".." not in parts
 
 
 def _payload(asset_name, data, binary):

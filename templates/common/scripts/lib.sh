@@ -61,9 +61,15 @@ set_project_version() { if [ "${VERSION_CMD:-auto}" = auto ]; then write_version
 manifest_binary() {
   # several programs (uv: uv and uv-dev; swc: swc and dbg-swc; workspace packages): the one named after the product ($1)
   if [ -n "${1:-}" ]; then
+    # per crate: its [[bin]] names, or its package name when it has none (ripgrep's package is ripgrep, its program rg)
     for f in Cargo.toml crates/*/Cargo.toml */Cargo.toml; do [ -f "$f" ] || continue
-      awk '/^\[\[bin\]\]/{b=1;next} /^\[package\]/{p=1;b=0;next} /^\[/{b=0;p=0} (b||p) && /^name *=/{gsub(/^name *= *"|".*$/,""); print}' "$f"
-    done | grep -qxF "$1" && { [ -f "crates/$1/src/main.rs" ] || [ -f "$1/src/main.rs" ] || [ -f src/main.rs ] || grep -rqs "name *= *\"$1\"" --include=Cargo.toml . ; } && { echo "$1"; return 0; }
+      awk '/^\[\[bin\]\]/{b=1;next} /^\[package\]/{p=1;b=0;next} /^\[/{b=0;p=0}
+           b && /^name *=/{n=$0; gsub(/^name *= *"|".*$/,"",n); bins=bins n "\n"}
+           p && /^name *=/ && pk=="" {pk=$0; gsub(/^name *= *"|".*$/,"",pk)}
+           END {if (bins != "") printf "%s", bins; if (pk != "" && bins == "") print pk}' "$f"
+      # Cargo's automatic programs: src/bin/NAME.rs (uv: crates/uv/src/bin/uv.rs)
+      for b in "$(dirname "$f")"/src/bin/*.rs; do [ -f "$b" ] && basename "$b" .rs; done
+    done | grep -qxF "$1" && { echo "$1"; return 0; }
     for f in $(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' 2>/dev/null); do
       grep -q '"bin"' "$f" && grep -qE "\"$1\"[[:space:]]*:" "$f" && { echo "$1"; return 0; }
     done

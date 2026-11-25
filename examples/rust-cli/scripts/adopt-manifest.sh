@@ -43,7 +43,8 @@ for a in $WANT; do
   sum=$( (shasum -a 256 "dist/dl/$a" 2>/dev/null || sha256sum "dist/dl/$a") | cut -d' ' -f1)
   if printf '%s\n' "$have" | grep -qxF "$a.sha256"; then   # the pipeline's own checksum must agree
     gh release download "$TAG" --repo "$REPO" --pattern "$a.sha256" --dir dist/dl --clobber >/dev/null
-    [ "$(cut -d' ' -f1 "dist/dl/$a.sha256")" = "$sum" ] || die "$a doesn't match the release's own $a.sha256: not publishing a manifest"
+    # (the hash anywhere in the file: "HASH  name", or CertUtil's three lines with CRLF, as ripgrep's Windows builds)
+    [ "$(tr -d '\r' < "dist/dl/$a.sha256" | grep -oiE '(^|[^0-9a-f])[0-9a-f]{64}([^0-9a-f]|$)' | grep -oiE '[0-9a-f]{64}' | head -1 | tr 'A-F' 'a-f')" = "$sum" ] || die "$a doesn't match the release's own $a.sha256: not publishing a manifest"
   fi
   if [ -n "$LIST" ] && grep -qE "[[:space:]]\*?$a\$" dist/dl/sums.txt; then
     grep -E "[[:space:]]\*?$a\$" dist/dl/sums.txt | grep -q "^$sum" || die "$a doesn't match the release's $LIST: not publishing a manifest"

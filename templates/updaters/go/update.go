@@ -574,7 +574,8 @@ func memberOK(name, binary string) bool {
 			parts = append(parts, p)
 		}
 	}
-	return len(parts) >= 1 && len(parts) <= 2 && (binary == "*" || parts[len(parts)-1] == binary) && !strings.Contains(name, "..")
+	// (or in a bin/ folder: gh_2.6.0_macOS_arm64/bin/gh)
+	return len(parts) >= 1 && (len(parts) <= 2 || (len(parts) == 3 && parts[1] == "bin")) && (binary == "*" || parts[len(parts)-1] == binary) && !strings.Contains(name, "..")
 }
 
 // Payload: the program's bytes from a .tar.gz, .tar.xz (via tar) or .zip; a file that isn't an archive is the program.

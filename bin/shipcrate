@@ -589,9 +589,13 @@ LIVE_DIR=""
 if [ -n "$FAMS$(printf '%s' "$FAMS" | tr -d '\n')" ] && [ "$(printf '%s\n' "$FAMS" | awk 'END {print NR}')" -gt 1 ]; then
   # this product's family: NAME-v / NAME- first, then plain v or none; its live manifests get their own folder, since
   # GitHub's "latest release" may belong to another product (githits: latest was the MCP server's)
-  MINE=$(printf '%s\n' "$FAMS" | grep -xE "$TOKEN-v?|${TOKEN}_v?|(@[A-Za-z0-9._-]+/)?$TOKEN@v?" | head -1)   # changesets: @biomejs/biome@2.6.9
-  [ -n "$MINE" ] || MINE=$(printf '%s\n' "$FAMS" | grep -xE 'v?' | head -1)
-  TAG_PREFIX=${MINE:-$TAG_PREFIX}; LIVE_DIR=$TOKEN
+  # (an empty family is real: ripgrep's own tags are 16.0.0, its crates' ignore-0.4.x)
+  if printf '%s\n' "$FAMS" | grep -qxE "$TOKEN-v?|${TOKEN}_v?|(@[A-Za-z0-9._-]+/)?$TOKEN@v?"; then   # changesets: @biomejs/biome@2.6.9
+    TAG_PREFIX=$(printf '%s\n' "$FAMS" | grep -xE "$TOKEN-v?|${TOKEN}_v?|(@[A-Za-z0-9._-]+/)?$TOKEN@v?" | head -1)
+  elif printf '%s\n' "$FAMS" | grep -qx 'v'; then TAG_PREFIX=v
+  elif printf '%s\n' "$FAMS" | grep -qx ''; then TAG_PREFIX=''
+  fi
+  LIVE_DIR=$TOKEN
   ADOPT_NOTE="${ADOPT_NOTE}Several products release from this repo ($(printf '%s\n' "$FAMS" | sed 's/^$/(no prefix)/' | tr '\n' ' ' | sed 's/ $//')): this one uses tags '${TAG_PREFIX}X.Y.Z' and its own manifest folder ($LIVE_DIR/ on the shipcrate-channel branch). "
 fi
 put LIVE_DIR "$LIVE_DIR"

@@ -104,6 +104,9 @@ func TestPayloadLayouts(t *testing.T) {
 	if _, err := Payload("x.tar.gz", targz(t, map[string]string{"a/b/" + b: "deep"}), b); err == nil {
 		t.Error("deeper than one folder must be refused")
 	}
+	if got, err := Payload("x.tar.gz", targz(t, map[string]string{"gh_2.6.0/bin/" + b: "inbin"}), b); err != nil || string(got) != "inbin" {
+		t.Errorf("FOLDER/bin/NAME (cli/cli layout): %v %q", err, got)
+	}
 	if got, _ := Payload(b+"-linux-amd64", []byte("raw"), b); string(got) != "raw" {
 		t.Error("a file that isn't an archive is the program")
 	}
