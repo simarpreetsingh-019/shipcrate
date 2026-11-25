@@ -66,7 +66,8 @@ doctor() {
   say "shipcrate doctor: $PRODUCT ($TYPE, $KIT_LANG) in $P"
   git rev-parse --git-dir >/dev/null 2>&1 && ok "git repository" || no "not a git repository" "git init && git remote add origin https://github.com/$REPO"
   command -v gh >/dev/null 2>&1 && ok "GitHub CLI installed" || no "GitHub CLI missing" "brew install gh   (Windows: winget install GitHub.cli)"
-  gh auth status >/dev/null 2>&1 && ok "gh signed in" || no "gh not signed in" "gh auth login"
+  if (gh auth status >/dev/null 2>&1 & p=$!; ( sleep 20; kill $p 2>/dev/null ) >/dev/null 2>&1 & w=$!; wait $p; r=$?; kill $w 2>/dev/null; exit $r); then ok "gh signed in"
+  else no "gh not signed in (or it didn't answer in 20 s)" "gh auth status   (then gh auth login)"; fi
   git remote get-url origin 2>/dev/null | grep -q "$REPO" && ok "origin is $REPO" || no "origin isn't github.com/$REPO" "git remote set-url origin https://github.com/$REPO (or fix REPO in release.conf)"
   for f in check release build-release manifest release-notes; do [ -f "scripts/$f.sh" ] || { no "scripts/$f.sh missing" "shipcrate init . (adds missing files, keeps yours)"; }; done
   [ "$(git config core.hooksPath 2>/dev/null)" = .githooks ] && ok "git hooks on" || no "git hooks off" "sh scripts/install-hooks.sh"
@@ -511,6 +512,24 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
     ASSET=none; ADOPT_NOTE="${ADOPT_NOTE}Installs come from npm: latest.json carries update notices only (ASSET=none). "; fi
   if [ -n "$BOT" ]; then RELEASE_BY=$BOT; BUILD_WHERE=ci; ADOPT_NOTE="${ADOPT_NOTE}$BOT creates your releases: shipcrate never tags or publishes, release.sh only plans. "; fi
   [ -n "$FORCE_BY" ] && RELEASE_BY=$FORCE_BY   # sync: the project's own setting, not a guess in an empty folder
+  # An existing pipeline publishes names shipcrate can't guess (dust-v1.2.7-aarch64-apple-darwin.tar.gz, undatum-macos-arm64):
+  # read them from the last release (one lookup, time-limited) instead. dist and GoReleaser names come from their config.
+  INFERRED=""
+  case "$RELEASE_BY" in shipcrate|dist|goreleaser) ;; *)
+    if [ -z "$FORCE_BY" ] && [ "$ASSET" != none ] && command -v gh >/dev/null 2>&1; then
+      . "$T/common/scripts/lib.sh"
+      LT=$(timed 30 command gh release view --repo "$REPO" --json tagName -q .tagName 2>/dev/null || true)
+      if [ -n "$LT" ]; then
+        LV=$(printf '%s' "$LT" | sed 's/^[^0-9]*//')
+        INFERRED=$(timed 30 command gh release view "$LT" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null | infer_assets "$LV" || true)
+        if [ -n "$INFERRED" ]; then
+          TARGETS=$(printf '%s\n' "$INFERRED" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//')
+          ASSET=$(printf '%s\n' "$INFERRED" | head -1 | awk '{print $2}')
+          ADOPT_NOTE="${ADOPT_NOTE}File names read from your last release ($LT): $TARGETS. "
+        fi
+      fi
+    fi ;;
+  esac
   [ "$RELEASE_BY" = shipcrate ] || ADOPT_NOTE="${ADOPT_NOTE}Your release pipeline ($RELEASE_BY) keeps building and publishing; shipcrate adds .github/workflows/shipcrate-manifest.yml for latest.json."
 fi
 
@@ -654,6 +673,10 @@ if [ "$KLANG" = node ] && grep -qE '"type"[[:space:]]*:[[:space:]]*"module"' "$T
   say "  ES-module package: updater/update-check.cjs (require it, or: import update from \"./updater/update-check.cjs\")"
   printf 'updater/update-check.cjs\ntests/shipcrate/update-check.test.cjs\n' >> "$WLIST"
   ( cd "$TARGET" && grep -vE '^[0-9a-f]+  (updater/update-check\.js|tests/shipcrate/update-check\.test\.js)$' .shipcrate/files.sha256 > .shipcrate/f.tmp; mv .shipcrate/f.tmp .shipcrate/files.sha256 ); record
+fi
+if [ -n "${INFERRED:-}" ] && [ -f "$TARGET/release.conf" ] && ! grep -q '^ASSET_[a-z]*_[a-z0-9]*=' "$TARGET/release.conf"; then
+  { printf '\n# File names per platform, read from your last release by shipcrate init ({version} = the release version).\n'
+    printf '%s\n' "$INFERRED" | while read -r t nm; do printf "ASSET_%s='%s'\n" "$(printf '%s' "$t" | tr '-' '_')" "$nm"; done; } >> "$TARGET/release.conf"
 fi
 rm -f "$WLIST"
 # Build output must never be committed (and must not make the tree look dirty before a release).

@@ -72,6 +72,28 @@ manifest_binary() {
   return 1
 }
 
+# infer_assets VERSION < file names: one "target name" line per platform found in a release's files, with the version
+# replaced by {version}. Reads names like dust-v1.2.7-aarch64-apple-darwin.tar.gz, whiskers-x86_64-pc-windows-msvc.exe
+# or undatum-macos-arm64; skips checksums, signatures, packages (.deb .rpm .dmg .msi .pkg .whl), source archives and
+# 32-bit or musl/gnullvm builds when a regular one exists.
+infer_assets() {
+  awk -v ver="$1" '
+    function lc(s) { return tolower(s) }
+    /\.(sha256|sha512|sig|pem|asc|minisig|sigstore\.json|intoto\.jsonl|json|txt|deb|rpm|dmg|msi|pkg|whl|apk|appimage|AppImage|nupkg|sbom|spdx\.json)$/ { next }
+    { n = $0; l = lc(n)
+      os = ""; if (l ~ /(apple-darwin|darwin|macos|[^a-z]mac[^a-z]|osx)/) os = "macos"; else if (l ~ /linux/) os = "linux"; else if (l ~ /(windows|[^a-z]win(64|32)?[^a-z]|pc-windows)/) os = "windows"
+      if (os == "" || l ~ /(i686|i386|armv7|arm-unknown|gnueabi)/) next
+      score = 0; if (l ~ /(musl|gnullvm|-gnu\.zip|baseline)/) score += 10; score += length(n) / 100
+      ar = ""; if (l ~ /(aarch64|arm64)/) ar = "arm64"; else if (l ~ /(x86_64|amd64|x64)/) ar = "x64"
+      if (ar == "" && os == "macos" && l ~ /universal/) { pick(os "-arm64", n, score + 3); pick(os "-x64", n, score + 3); next }
+      # no CPU in the name (Mouser-macOS.zip, Mouser-Linux.zip): a guess that names stating the CPU always beat
+      if (ar == "") { ar = (os == "macos" && l !~ /intel/) ? "arm64" : "x64"; score += 5 }
+      pick(os "-" ar, n, score)
+    }
+    function pick(t, n, sc) { if (!(t in best) || sc < bs[t]) { best[t] = n; bs[t] = sc } }
+    END { for (t in best) { n = best[t]; gsub(ver, "{version}", n); print t, n } }' | sort
+}
+
 # A Tauri app's config file (src-tauri/tauri.conf.json by default; authme keeps it in core/)
 tauri_conf() { find "${1:-.}" -maxdepth 3 -name 'tauri.conf.json' -not -path '*/node_modules/*' 2>/dev/null | head -1; }
 
@@ -114,6 +136,21 @@ asset_for() {
   esac
   echo "$a"
 }
+# timed SECONDS CMD…: run CMD, but give up after SECONDS (macOS has no `timeout`). A check that hangs (gh waiting on
+# the keychain or the network) must fail with a message, never freeze a plan or a release.
+timed() {
+  _s=$1; shift; "$@" & _p=$!
+  ( sleep "$_s"; kill "$_p" 2>/dev/null ) >/dev/null 2>&1 & _w=$!
+  wait "$_p" 2>/dev/null; _rc=$?; kill "$_w" 2>/dev/null; wait "$_w" 2>/dev/null; return $_rc
+}
+
+# Every gh call has a time limit: with the macOS keychain locked (a sleeping or locked Mac), gh can wait forever.
+# Lookups get 60 s; uploads, downloads and clones 15 minutes. A hang then fails with a message instead of freezing.
+gh() {
+  case "${1:-} ${2:-}" in "release upload"|"release download"|"release create"|"repo clone") _t=900 ;; *) _t=60 ;; esac
+  timed "$_t" command gh "$@" || { _r=$?; [ $_r -ge 128 ] && echo "✗ gh $1 ${2:-} didn't answer in ${_t}s (is the Mac locked? gh auth status)" >&2; return $_r; }
+}
+
 # Release tags: TAG_PREFIX + version ("v1.2.0", or "srgn-v0.14.4" when a tool prefixes the package name).
 #   release_tags [stable]   this project's release tags, newest first (stable: no pre-releases)
 release_tags() {
