@@ -313,6 +313,11 @@ http.server.HTTPServer(("127.0.0.1",int(sys.argv[1])),H).serve_forever()' "$PORT
   kill $RP 2>/dev/null; wait $RP 2>/dev/null || true
 fi
 
+# zellij: [[bin]] zellij-terminal plus src/main.rs (the program zellij); tms: [[bin]] whose path is src/main.rs
+ZB="$WORK/zellijlike"; mkdir -p "$ZB/src"; touch "$ZB/src/main.rs"; printf '[package]\nname = "zellij"\n[[bin]]\nname = "zellij-terminal"\npath = "src/bin/t.rs"\n' > "$ZB/Cargo.toml"
+TB="$WORK/tmslike"; mkdir -p "$TB/src"; touch "$TB/src/main.rs"; printf '[package]\nname = "tmux-sessionizer"\n[[bin]]\nname = "tms"\npath = "src/main.rs"\n' > "$TB/Cargo.toml"
+z=$(cd "$ZB" && sh -c '. "$1"/templates/common/scripts/lib.sh; manifest_binary zellij' sh "$K"); t=$(cd "$TB" && sh -c '. "$1"/templates/common/scripts/lib.sh; manifest_binary tmux-sessionizer' sh "$K")
+[ "$z" = zellij ] && [ "$t" = tms ] && ok "src/main.rs is the package's program unless a [[bin]] claims it (zellij, tms)" || bad "main.rs programs: zellij→$z tms→$t"
 # Release file names → platforms (infer_assets), from real releases
 echo "• release file names"
 IA() { sh -c '. ./templates/common/scripts/lib.sh; infer_assets "$@"' sh "$@"; }

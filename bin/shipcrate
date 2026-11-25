@@ -541,7 +541,8 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
         NAMES=$(timed 30 command gh release view "$LT" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
         # the program the files are named after (apify ships apify-… and actor-…; rust_hdl's files say vhdl_ls): the
         # longest declared program name some file starts with
-        FB=$( (cd "$TARGET" && manifest_binaries; echo "$BINARY") | sort -u | awk '{print length, $0}' | sort -rn | cut -d' ' -f2- | while read -r c; do
+        # (the name already chosen wins when files carry it: atuin ships atuin-… and atuin-server-…)
+        FB=$( (echo "$BINARY"; cd "$TARGET" && manifest_binaries | sort -u | awk '{print length, $0}' | sort -rn | cut -d' ' -f2-) | while read -r c; do
                [ -n "$c" ] && printf '%s\n' "$NAMES" | tr 'A-Z' 'a-z' | grep -E '(darwin|macos|apple|linux|windows|win64|osx)' \
                  | grep -vE '\.(deb|rpm|sha256|sha512|sig|asc|pem|json|txt|msi|pkg|dmg|whl|apk)$|-installer\.(sh|ps1)$|-update(\.exe)?$' | grep -qE "^$(printf '%s' "$c" | tr 'A-Z' 'a-z' | sed 's/[.]/\\./g')[-_.]" && { echo "$c"; break; }; done || true)
         # Go has no manifest list: when GoReleaser didn't name the program, the name every file starts with (supabase_…)

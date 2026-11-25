@@ -66,7 +66,8 @@ manifest_binary() {
       awk '/^\[\[bin\]\]/{b=1;next} /^\[package\]/{p=1;b=0;next} /^\[/{b=0;p=0}
            b && /^name *=/{n=$0; gsub(/^name *= *"|".*$/,"",n); bins=bins n "\n"}
            p && /^name *=/ && pk=="" {pk=$0; gsub(/^name *= *"|".*$/,"",pk)}
-           END {if (bins != "") printf "%s", bins; if (pk != "" && bins == "") print pk}' "$f"
+           b && /^path *=/ && /"src\/main\.rs"/ {claimed=1}
+           END {if (bins != "") printf "%s", bins; if (pk != "" && (bins == "" || (main && !claimed))) print pk}' main="$([ -f "$(dirname "$f")/src/main.rs" ] && echo 1)" "$f"
       # Cargo's automatic programs: src/bin/NAME.rs (uv: crates/uv/src/bin/uv.rs)
       for b in "$(dirname "$f")"/src/bin/*.rs; do [ -f "$b" ] && basename "$b" .rs; done
     done | grep -qxF "$1" && { echo "$1"; return 0; }
@@ -127,11 +128,13 @@ npm_wrapper() {
 # Every program name the project declares (Cargo [[bin]], src/bin, package names; package.json bin keys; pyproject scripts)
 manifest_binaries() {
   for f in Cargo.toml crates/*/Cargo.toml */Cargo.toml; do [ -f "$f" ] || continue
-    # (a package name only when the crate declares no programs: bottom's package is bottom, its program btm)
+    # (the package name counts when the crate declares no programs, or when src/main.rs is a program no [[bin]] claims:
+    #  bottom's program is btm, tmux-sessionizer's [[bin]] tms is src/main.rs, zellij has src/main.rs and zellij-terminal)
     awk '/^\[\[bin\]\]/{b=1;next} /^\[package\]/{p=1;b=0;next} /^\[/{b=0;p=0}
          b && /^name *=/{n=$0; gsub(/^name *= *"|".*$/,"",n); bins=bins n "\n"}
          p && /^name *=/ && pk=="" {pk=$0; gsub(/^name *= *"|".*$/,"",pk)}
-         END {if (bins != "") printf "%s", bins; else if (pk != "") print pk}' "$f"
+         b && /^path *=/ && /"src\/main\.rs"/ {claimed=1}
+           END {if (bins != "") printf "%s", bins; if (pk != "" && (bins == "" || (main && !claimed))) print pk}' main="$([ -f "$(dirname "$f")/src/main.rs" ] && echo 1)" "$f"
     for b in "$(dirname "$f")"/src/bin/*.rs; do [ -f "$b" ] && basename "$b" .rs; done
   done
   for f in $(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' 2>/dev/null); do
