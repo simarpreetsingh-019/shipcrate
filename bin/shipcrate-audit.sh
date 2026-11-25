@@ -137,7 +137,7 @@ else
     no "couldn't simulate adopting: $(printf '%s\n' "$L" | grep -m1 -E '✗|shipcrate:|missing|must be' | sed 's/^ *//' | cut -c1-120)"
   else ok "adds $NEW file(s); changes none of yours ($KEEP existing file(s) kept as they are)"; fi
   CL=$(printf '%s\n' "$L" | sed -n 's/^  exists (would ask)  \(scripts\/[a-z-]*\.sh\)$/\1/p' | tr '\n' ' ')
-  [ -n "$CL" ] && wn "your own ${CL% } share names with shipcrate's scripts: they stay yours, and shipcrate won't run them (rename yours to use shipcrate's)"
+  [ -n "$CL" ] && wn "your own ${CL% } share names with shipcrate's scripts: they stay yours, untouched; shipcrate's go beside them as scripts/shipcrate-NAME.sh and shipcrate's commands run those"
   [ -n "$PIPE$WF" ] && nt "your builds, file names, tags, Homebrew tap and changelog stay with ${PIPE:-your workflow}; no extra git tags"
   if [ -n "$TC" ]; then
     nt "Tauri's updater stays (no second one is added); shipcrate adds checksums, provenance, latest.json for your servers and webhook, audit and plan"

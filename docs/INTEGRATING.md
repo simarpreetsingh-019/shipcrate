@@ -53,7 +53,7 @@ semantic-release and their own workflows (only new files are added; the sandbox 
 | its own updater (dist's `NAME-update`) | update notices tell users to run *that* |
 | git hooks (husky, lefthook, pre-commit) | `install-hooks.sh` doesn't take them over; it tells you the one line to add |
 | `git describe --tags` for versions | no extra tags: the beta channel lives on the `shipcrate-channel` branch |
-| your `scripts/` files with the same names | kept as yours, never replaced by `sync` |
+| your `scripts/` files with the same names | kept as yours, never run or replaced; shipcrate's copy goes beside it as `scripts/shipcrate-NAME.sh` |
 | a tracked `dist/` folder | not added to `.gitignore`; only shipcrate's own files are written there |
 
 Files shipcrate adds: `release.conf`, `scripts/`, `tests/shipcrate/`, `updater/`, `.github/workflows/shipcrate-manifest.yml`,

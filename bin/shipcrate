@@ -50,11 +50,15 @@ project() {
 }
 script() { # script NAME args… : run the project's own scripts/NAME.sh
   n="$1"; shift; P=$(project)
+  # shipcrate's copy beside a project's own script of the same name (scripts/shipcrate-release.sh next to ruff's release.sh)
+  if [ -f "$P/scripts/shipcrate-$n.sh" ] && grep -q "  scripts/shipcrate-$n.sh\$" "$P/.shipcrate/files.sha256" 2>/dev/null; then
+    cd "$P" && exec sh "scripts/shipcrate-$n.sh" "$@"
+  fi
   [ -f "$P/scripts/$n.sh" ] || die "$P/scripts/$n.sh is missing: rerun 'shipcrate init' there to add new scripts (existing files are kept)"
   # Never run a project's own script that happens to have the same name (desto has its own scripts/release.sh):
   # with a record of what shipcrate wrote, the script must be in it.
   if [ -f "$P/.shipcrate/files.sha256" ] && ! grep -q "  scripts/$n.sh\$" "$P/.shipcrate/files.sha256"; then
-    die "scripts/$n.sh is your project's own script, not shipcrate's, so shipcrate won't run it. (init kept yours.) Rename yours, then run shipcrate init again to add shipcrate's."
+    die "scripts/$n.sh is your project's own script, not shipcrate's, so shipcrate won't run it. Run shipcrate sync to add shipcrate's beside it as scripts/shipcrate-$n.sh (yours stays as it is)."
   fi
   cd "$P" && exec sh "scripts/$n.sh" "$@"
 }
@@ -661,6 +665,20 @@ if [ "$RELEASE_BY" != shipcrate ]; then
 adopt/shipcrate-manifest.yml .github/workflows/shipcrate-manifest.yml"
 fi
 
+# A project's own script with one of shipcrate's names (ruff, uv, desto: scripts/release.sh) stays as it is: shipcrate's
+# goes beside it as scripts/shipcrate-NAME.sh, and every file shipcrate writes calls that one. (sync finds the same clash.)
+CLASHES=""
+for d in $(printf '%s\n' "$LIST" | awk '{print $2}' | grep -E '^scripts/[A-Za-z0-9_-]+\.sh$'); do
+  [ -f "$TARGET/$d" ] || continue
+  if [ -f "$TARGET/.shipcrate/files.sha256" ]; then grep -q "  $d\$" "$TARGET/.shipcrate/files.sha256" && continue
+  else grep -qi shipcrate "$TARGET/$d" && continue; fi   # (set up before shipcrate kept a record: its own files say so)
+  b=${d#scripts/}; CLASHES="$CLASHES $b"
+  printf 's#scripts/%s#scripts/shipcrate-%s#g\n' "$(printf '%s' "$b" | sed 's/\./\\./g')" "$b" >> "$SED"
+done
+if [ -n "$CLASHES" ]; then
+  for b in $CLASHES; do LIST=$(printf '%s\n' "$LIST" | sed "s#[[:space:]]scripts/$b\$# scripts/shipcrate-$b#"); done
+  say "  your own scripts kept:$(printf ' scripts/%s' $CLASHES); shipcrate's are$(printf ' scripts/shipcrate-%s' $CLASHES) (shipcrate commands run those)"
+fi
 say "shipcrate $KIT_VERSION → $TARGET"
 say "  $NAME ($TYPE, $KLANG) · github.com/$REPO · tap: $TAP · targets: $TARGETS"
 [ -n "$ADOPT_NOTE" ] && say "  adopting: $ADOPT_NOTE"

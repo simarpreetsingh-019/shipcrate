@@ -221,6 +221,14 @@ out=$(sh bin/shipcrate init "$SP" --yes --name App --type app --lang swift --rep
 OR="$WORK/own-release"; mkdir -p "$OR/scripts"; printf '#!/bin/sh\ntouch "%s/OWN-RELEASE-RAN"\n' "$WORK" > "$OR/scripts/release.sh"
 sh bin/shipcrate init "$OR" --yes --name orr --type cli --lang python --repo o/orr --tap none >/dev/null
 ( cd "$OR" && git init -q && sh "$K/bin/shipcrate" plan 1.0.0 >/dev/null 2>&1 ); [ ! -e "$WORK/OWN-RELEASE-RAN" ] && ok "shipcrate never runs a project's own scripts/release.sh" || bad "shipcrate ran the project's own release.sh!"
+# …and shipcrate's goes beside it (ruff, uv): scripts/shipcrate-release.sh, called by every file shipcrate writes
+grep -q 'OWN-RELEASE-RAN' "$OR/scripts/release.sh" && [ -f "$OR/scripts/shipcrate-release.sh" ] && grep -q ' scripts/shipcrate-release.sh$' "$OR/.shipcrate/files.sha256" \
+  && ! grep -rqs 'scripts/release\.sh' "$OR/scripts/shipcrate-release.sh" "$OR/.github" "$OR/.githooks" "$OR/tests/shipcrate" \
+  && ok "own scripts/release.sh kept; shipcrate's is scripts/shipcrate-release.sh and its files call that one" || bad "clash layout: $(ls "$OR/scripts" | tr '\n' ' ')"
+sh bin/shipcrate init "$OR" --yes --name orr --type cli --lang python --repo o/orr --tap none >/dev/null
+[ ! -e "$OR/scripts/shipcrate-shipcrate-release.sh" ] && grep -q 'OWN-RELEASE-RAN' "$OR/scripts/release.sh" \
+  && ok "a second init (as sync does) keeps the same layout" || bad "second init changed the clash layout"
+( cd "$OR" && sh "$K/bin/shipcrate" plan 1.0.0 2>&1 | grep -q "isn't shipcrate's\|your project's own script" ) && bad "plan still refuses with shipcrate's copy beside theirs" || ok "plan runs shipcrate's copy (scripts/shipcrate-release.sh)"
 # Tags without any prefix (blacknon/hwatch: 0.4.2)
 NP="$WORK/noprefix"; mkdir -p "$NP"; printf '[package]\nname = "np"\nversion = "0.4.2"\n' > "$NP/Cargo.toml"
 ( cd "$NP" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: a" && git tag 0.4.2 && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: b" )
