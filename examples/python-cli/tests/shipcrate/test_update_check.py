@@ -101,7 +101,7 @@ class Loopback(unittest.TestCase):
         self.assertIsNone(u.loopback_origin("http://example.com/x"))
         os.environ[u.MANIFEST_ENV] = "http://example.com/latest.json"
         try:
-            self.assertTrue(u.Policy().manifest.startswith("https://github.com/"))  # plain http elsewhere is ignored
+            self.assertTrue(u.Policy().manifest.startswith(("https://github.com/", "https://raw.githubusercontent.com/")))  # plain http elsewhere is ignored
         finally:
             del os.environ[u.MANIFEST_ENV]
 

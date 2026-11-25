@@ -28,7 +28,9 @@ while :; do
     [ "$(printf '%s\n' "$m" | grep -c .)" = 1 ] && RES="$RES $m" || missing="$missing $a"
   done
   [ -z "$missing" ] && { WANT=${RES# }; break; }
-  i=$((i+1)); [ $i -lt $max ] || die "these files never appeared on $TAG:$missing (ASSET in release.conf must match the names your pipeline publishes: {target} {triple} {tag})"
+  i=$((i+1))
+  [ $i -lt $max ] || [ -n "$(printf '%s' "$have" | tr -d '[:space:]')" ] || die "$TAG has no files at all: your pipeline didn't publish downloads for this release (nothing for latest.json to point at)"
+  [ $i -lt $max ] || die "these files never appeared on $TAG:$missing (ASSET in release.conf must match the names your pipeline publishes: {target} {triple} {tag})"
   sleep 15
 done
 # only shipcrate's own files in dist/ (a project may keep its own build output there)

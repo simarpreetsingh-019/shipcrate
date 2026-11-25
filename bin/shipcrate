@@ -515,18 +515,20 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
   # An existing pipeline publishes names shipcrate can't guess (dust-v1.2.7-aarch64-apple-darwin.tar.gz, undatum-macos-arm64):
   # read them from the last release (one lookup, time-limited) instead. dist and GoReleaser names come from their config.
   INFERRED=""
-  case "$RELEASE_BY" in shipcrate|dist|goreleaser) ;; *)
+  # (also for dist and GoReleaser: their real names beat a config read, e.g. an old GoReleaser v0 template)
+  case "$RELEASE_BY" in shipcrate) ;; *)
     if [ -z "$FORCE_BY" ] && [ "$ASSET" != none ] && command -v gh >/dev/null 2>&1; then
       . "$T/common/scripts/lib.sh"
-      LT=$(timed 30 command gh release view --repo "$REPO" --json tagName -q .tagName 2>/dev/null || true)
-      if [ -n "$LT" ]; then
+      # the newest stable release that has files (lazyjj's two newest have none)
+      for LT in $(timed 30 command gh release list --repo "$REPO" --exclude-pre-releases --limit 6 --json tagName -q '.[].tagName' 2>/dev/null | grep -vx channel); do
         LV=$(printf '%s' "$LT" | sed 's/^[^0-9]*//')
         INFERRED=$(timed 30 command gh release view "$LT" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null | infer_assets "$LV" || true)
-        if [ -n "$INFERRED" ]; then
+        [ -n "$INFERRED" ] && break
+      done
+      if [ -n "$INFERRED" ]; then
           TARGETS=$(printf '%s\n' "$INFERRED" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//')
           ASSET=$(printf '%s\n' "$INFERRED" | head -1 | awk '{print $2}')
-          ADOPT_NOTE="${ADOPT_NOTE}File names read from your last release ($LT): $TARGETS. "
-        fi
+          ADOPT_NOTE="${ADOPT_NOTE}File names read from your release $LT: $TARGETS. "
       fi
     fi ;;
   esac
@@ -563,7 +565,11 @@ TAG_PREFIX=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '
 if ! git -C "$TARGET" tag -l 2>/dev/null | grep -qE '[0-9]+\.[0-9]+\.[0-9]+'; then TAG_PREFIX=v; fi
 case "$TAG_PREFIX" in *[!A-Za-z0-9._/-]*) TAG_PREFIX=v ;; esac
 # Release tag families: more than one (githits: v0.41.0 and mcp-v0.41.0) means several products share this repo.
-FAMS=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '[0-9]+\.[0-9]+\.[0-9]+' | head -40 | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+.*$//' | sort -u)
+# (families must alternate among the newest tags: a project that once changed its tag style, 1.0.4 → v2.0.0 like
+#  pyEzvizApi, switches once and is not a monorepo; githits' v and mcp-v alternate)
+RECENT=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '[0-9]+\.[0-9]+\.[0-9]+' | head -12 | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+.*$//')
+SWITCHES=$(printf '%s\n' "$RECENT" | awk 'NR > 1 && $0 != prev {n++} {prev = $0} END {print n + 0}')
+if [ "$SWITCHES" -ge 2 ]; then FAMS=$(printf '%s\n' "$RECENT" | sort -u); else FAMS=""; fi   # alternating = several products
 LIVE_DIR=""
 if [ -n "$FAMS$(printf '%s' "$FAMS" | tr -d '\n')" ] && [ "$(printf '%s\n' "$FAMS" | awk 'END {print NR}')" -gt 1 ]; then
   # this product's family: NAME-v / NAME- first, then plain v or none; its live manifests get their own folder, since

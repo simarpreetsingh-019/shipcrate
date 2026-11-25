@@ -257,11 +257,16 @@ grep -q "^KIT_LANG='other'" "$OT/release.conf" && [ ! -d "$OT/updater" ] && ( cd
 # Several products in one repo (githits: v0.41.0 for the CLI, mcp-v0.41.0 for the MCP server, "latest" = the MCP's)
 MR="$WORK/mono"; mkdir -p "$MR/.github/workflows"; printf '{\n  "name": "gh",\n  "version": "0.41.0"\n}\n' > "$MR/package.json"
 for w in release mcp-release; do printf 'on:\n  push:\n    tags: ["v*"]\njobs:\n  r:\n    steps:\n      - run: gh release create x\n' > "$MR/.github/workflows/$w.yml"; done
-( cd "$MR" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m a && for t in v0.40.0 mcp-v0.40.0 v0.41.0 mcp-v0.41.0; do git tag $t; done )
+( cd "$MR" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m a && for t in v0.40.0 mcp-v0.40.0 v0.41.0 mcp-v0.41.0; do git -c user.email=t@x -c user.name=t tag -a $t -m $t; sleep 1; done )   # released alternately, as githits does
 sh bin/shipcrate init "$MR" --yes --name gh --type cli --lang node --repo o/gh --tap none >/dev/null
 grep -q "^TAG_PREFIX='v'" "$MR/release.conf" && grep -q "^LIVE_DIR='gh'" "$MR/release.conf" && grep -q "^RELEASE_BY='workflow:release.yml'" "$MR/release.conf" \
   && grep -q 'shipcrate-channel/gh/latest.json' "$MR/updater/update-check.js" \
   && ok "monorepo: this product's tags, its own manifest folder (not GitHub's 'latest'), its own workflow" || bad "monorepo: $(grep -E '^(TAG_PREFIX|LIVE_DIR|RELEASE_BY)=' "$MR/release.conf" | tr '\n' ' ')"
+# A project that changed its tag style once (pyEzvizApi: 1.0.4.9 → v2.8.0) is not a monorepo
+TS="$WORK/tagstyle"; mkdir -p "$TS"; printf '[project]\nname = "ts"\nversion = "2.8.0"\n' > "$TS/pyproject.toml"
+( cd "$TS" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m a && for t in 1.0.3 1.0.4 1.0.5; do git tag $t; sleep 1; done && for t in v2.0.0 v2.1.0 v2.2.0; do git tag -a $t -m $t; sleep 1; done ) 2>/dev/null
+sh bin/shipcrate init "$TS" --yes --type cli --lang python --repo o/ts --tap none >/dev/null
+grep -q "^LIVE_DIR=''" "$TS/release.conf" && grep -q "^TAG_PREFIX='v'" "$TS/release.conf" && ok "a changed tag style (1.0.4 → v2.0.0) isn't taken for a monorepo" || bad "tag style change: $(grep -E '^(LIVE_DIR|TAG_PREFIX)=' "$TS/release.conf" | tr '\n' ' ')"
 ANO="$WORK/ad-no"; mkdir -p "$ANO"; cp "$AD/Cargo.toml" "$AD/dist-workspace.toml" "$ANO/"
 sh bin/shipcrate init "$ANO" --yes --no-adopt --type cli --lang rust --repo o/xl >/dev/null
 grep -q "^RELEASE_BY='shipcrate'" "$ANO/release.conf" && [ -f "$ANO/.github/workflows/release.yml" ] && ok "--no-adopt keeps shipcrate's own release workflow" || bad "--no-adopt ignored"
