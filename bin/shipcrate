@@ -447,6 +447,9 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
     if grep -qE '^[[:space:]]*tap[[:space:]]*=' "$DCONF"; then TAP=none; ADOPT_NOTE="dist manages your Homebrew tap: shipcrate leaves it alone. "; fi
   elif ls "$TARGET"/.goreleaser.y*ml >/dev/null 2>&1; then
     RELEASE_BY=goreleaser; BUILD_WHERE=ci; GR=$(ls "$TARGET"/.goreleaser.y*ml | head -1)
+    # the program's name: builds.binary (cli/cli: bin/gh → gh), when it's a plain name
+    GB=$(sed -n 's/^[[:space:]]*binary:[[:space:]]*["'"'"']\{0,1\}\([A-Za-z0-9._/-]*\)["'"'"']\{0,1\}[[:space:]]*$/\1/p' "$GR" | head -1); GB=${GB##*/}
+    case "$GB" in ""|*[!A-Za-z0-9._-]*) ;; *) BINARY=$GB ;; esac
     # archive names: GoReleaser's template → shipcrate placeholders (default: NAME_VERSION_OS_ARCH.tar.gz)
     # (one line, or a YAML block: name_template: >- followed by more-indented lines, folded with spaces;
     #  GoReleaser's {{- trims the space before it)
@@ -496,7 +499,7 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
   # latest.json carries update notices only (the updaters tell npm/pipx users which command to run)
   case "$RELEASE_BY" in workflow:*)
     if cat "$TARGET"/.github/workflows/*.y*ml 2>/dev/null | grep -qE '(npm|pnpm|yarn) publish|changeset publish|pypa/gh-action-pypi-publish|twine upload' \
-       && ! cat "$TARGET"/.github/workflows/*.y*ml 2>/dev/null | grep -qE 'gh release upload|upload-release-asset|softprops/action-gh-release|taiki-e/upload-rust-binary'; then
+       && ! cat "$TARGET"/.github/workflows/*.y*ml 2>/dev/null | grep -qE 'gh release upload|upload-release-asset|softprops/action-gh-release|taiki-e/upload-rust-binary|goreleaser/goreleaser-action'; then
       ASSET=none; ADOPT_NOTE="Installs come from your package registry: latest.json carries update notices only (ASSET=none). "; fi ;;
   esac
   # a release bot creates the tags and releases: shipcrate never tags or publishes, it only adds latest.json afterwards
@@ -524,6 +527,9 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
         LV=$(printf '%s' "$LT" | sed 's/^[^0-9]*//')
         INFERRED=$(timed 30 command gh release view "$LT" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null | infer_assets "$LV" || true)
         [ -n "$INFERRED" ] && break
+        # files, but none names a platform (broot_1.62.0.zip holds every platform's build): no per-platform installs
+        ANY=$(timed 30 command gh release view "$LT" --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null | grep -E '\.(zip|tar\.gz|tgz|tar\.xz)$' | head -1)
+        if [ -n "$ANY" ]; then ASSET=none; ADOPT_NOTE="${ADOPT_NOTE}Your release $LT ships $ANY with no platform in its name (one file for every platform): latest.json carries update notices only (ASSET=none). "; break; fi
       done
       if [ -n "$INFERRED" ]; then
           TARGETS=$(printf '%s\n' "$INFERRED" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//')

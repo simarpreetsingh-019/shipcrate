@@ -84,6 +84,7 @@ infer_assets() {
       os = ""; if (l ~ /(apple-darwin|darwin|macos|[^a-z]mac[^a-z]|osx)/) os = "macos"; else if (l ~ /linux/) os = "linux"; else if (l ~ /(windows|[^a-z]win(64|32)?[^a-z]|pc-windows)/) os = "windows"
       if (os == "" || l ~ /(i686|i386|armv7|arm-unknown|gnueabi)/) next
       score = 0; if (l ~ /(musl|gnullvm|-gnu\.zip|baseline)/) score += 10; score += length(n) / 100
+      if (os == "windows" && l !~ /\.(zip|exe)$/) score += 4   # Windows: .zip or .exe over .tar.gz (supabase ships both)
       ar = ""; if (l ~ /(aarch64|arm64)/) ar = "arm64"; else if (l ~ /(x86_64|amd64|x64)/) ar = "x64"
       if (ar == "" && os == "macos" && l ~ /universal/) { pick(os "-arm64", n, score + 3); pick(os "-x64", n, score + 3); next }
       # no CPU in the name (Mouser-macOS.zip, Mouser-Linux.zip): a guess that names stating the CPU always beat

@@ -44,6 +44,10 @@ try {
     $found = @(Get-ChildItem -Path $x -Directory | ForEach-Object { Join-Path $_.FullName "$Binary.exe" } | Where-Object { Test-Path $_ -PathType Leaf })
     if ($found.Count -eq 1) { $exe = $found[0] }
   }
+  if (-not (Test-Path $exe)) {   # in a bin\ folder (cli/cli: gh_2.6.0_windows_amd64\bin\gh.exe)
+    $found = @(Join-Path $x "bin\$Binary.exe") + @(Get-ChildItem -Path $x -Directory | ForEach-Object { Join-Path $_.FullName "bin\$Binary.exe" }) | Where-Object { Test-Path $_ -PathType Leaf }
+    if (@($found).Count -ge 1) { $exe = @($found)[0] }
+  }
   if (-not (Test-Path $exe -PathType Leaf)) { Fail "no $Binary.exe inside the archive." }
   $dest = if ($env:INSTALL_DIR) { $env:INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\$Binary" }
   New-Item -ItemType Directory -Force $dest | Out-Null
