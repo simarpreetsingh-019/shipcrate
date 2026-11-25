@@ -9,7 +9,7 @@
 name: Release
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*"]   # your tag style: v*, [0-9]* (tags without a prefix), srgn-v*
   release:
     types: [published]
   workflow_dispatch:

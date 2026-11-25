@@ -227,6 +227,13 @@ NP="$WORK/noprefix"; mkdir -p "$NP"; printf '[package]\nname = "np"\nversion = "
 sh bin/shipcrate init "$NP" --yes --type cli --lang rust --repo o/np --tap none >/dev/null
 grep -q "^TAG_PREFIX=''" "$NP/release.conf" && ( cd "$NP" && [ "$(sh scripts/changelog.sh --version 2>/dev/null)" = 0.4.3 ] ) \
   && ok "tags without a prefix (0.4.2): TAG_PREFIX='' and the next version is 0.4.3" || bad "no-prefix tags: $(grep '^TAG_PREFIX' "$NP/release.conf") next=$(cd "$NP" && sh scripts/changelog.sh --version 2>&1 | tail -1)"
+grep -q 'tags: \["\[0-9\]\*"\]' "$NP/.github/workflows/release.yml" && grep -q 'TAG="${TAG_PREFIX-v}$V"' "$NP/scripts/release.sh" && ! grep -q '"v$V"' "$NP/scripts/release.sh" \
+  && ok "no-prefix tags: the release workflow starts on [0-9]* tags and release.sh tags 0.4.3, not v0.4.3" || bad "no-prefix tags: workflow trigger or release tag still assumes v"
+# Calendar versions after old v tags (helix: v0.6.0 … then 25.07, 25.07.1): the newest style wins
+CP="$WORK/calver"; mkdir -p "$CP"; printf '[package]\nname = "cv"\nversion = "0.1.0"\n' > "$CP/Cargo.toml"
+( cd "$CP" && git init -q && for t in v0.1.0 v0.2.0 v0.3.0 v0.4.0 v0.5.0 v0.6.0 22.03 22.05 23.10 25.07 25.07.1; do git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: $t" && git tag "$t"; sleep 1; done ) 2>/dev/null
+sh bin/shipcrate init "$CP" --yes --type cli --lang rust --repo o/cv --tap none >/dev/null
+grep -q "^TAG_PREFIX=''" "$CP/release.conf" && ok "calendar tags (25.07, 25.07.1) after old v tags: TAG_PREFIX=''" || bad "calendar tags: $(grep '^TAG_PREFIX' "$CP/release.conf")"
 # A release workflow started by hand (hwatch, apify-cli): found by what it does, not by its trigger
 MD="$WORK/manual"; mkdir -p "$MD/.github/workflows"; printf '[package]\nname = "md"\nversion = "1.0.0"\n' > "$MD/Cargo.toml"
 printf 'on:\n  workflow_dispatch:\njobs:\n  r:\n    steps:\n      - run: cargo publish\n' > "$MD/.github/workflows/publish-crates.yml"

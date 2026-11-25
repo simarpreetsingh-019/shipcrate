@@ -37,6 +37,7 @@ case "$ROLLOUT" in ''|*[!0-9]*) echo "✗ --rollout takes a percent (1-100)"; ex
 case "$ROLLOUT_DAYS" in ""|[1-9]|[1-9][0-9]) ;; *) echo "✗ --rollout-days takes 1-99"; exit 2 ;; esac
 if [ -n "$ROLLOUT_DAYS" ] && [ "$ROLLOUT" = 100 ]; then ROLLOUT=0; fi
 export ROLLOUT_DAYS
+TAG="${TAG_PREFIX-v}$V"   # this project's tag style: v1.2.0, 16.0.1 (ripgrep), srgn-v0.14.4
 if [ $SET_MIN = 1 ]; then
   printf '%s' "$MIN_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "✗ --min-version takes a version like 1.4.0"; exit 2; }
   ! ver_gt "$MIN_VERSION" "$V" || { echo "✗ --min-version $MIN_VERSION is newer than $V"; exit 2; }
@@ -69,7 +70,7 @@ say "→ Guardrails"
 echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || die "version must look like 1.2.3 or 1.2.3-beta.1"
 command -v gh >/dev/null || guard "install the GitHub CLI (brew install gh / winget install GitHub.cli) and run gh auth login"
 timed 20 gh auth status >/dev/null 2>&1 || guard "gh isn't signed in (or didn't answer in 20 s): run gh auth status"
-git rev-parse -q --verify "refs/tags/v$V" >/dev/null && die "tag v$V already exists"
+git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "tag $TAG already exists"
 LAST=$(release_tags | while read -r t; do echo "$t"; done | {
   best=""; while read -r t; do if [ -z "$best" ] || ver_gt "$t" "$best"; then best=$t; fi; done; echo "$best"; })   # skips moving tags like v1
 if [ -n "$LAST" ] && ! ver_gt "$V" "$(tag_version "$LAST")"; then die "$V isn't newer than the last release ($LAST)"; fi
@@ -106,7 +107,7 @@ if [ -n "$LAST_STABLE" ]; then
 fi
 if [ -n "$SC" ] && [ $PRE = 0 ] && [ $HAS_COPIES = 1 ]; then
   say "• shipcrate's code or the updater changed since $LAST_STABLE: $SC"
-  if [ $SKIP_BETA = 0 ] && [ -z "$(git tag -l "v$V-*")" ]; then
+  if [ $SKIP_BETA = 0 ] && [ -z "$(git tag -l "$TAG-*")" ]; then
     guard "release a beta of this version to testers first: sh scripts/release.sh $V-beta.1   (or --skip-beta)"
   fi
   OK=$(cat "$(git rev-parse --git-dir)/shipcrate-update-path-ok" 2>/dev/null || true)
@@ -151,7 +152,7 @@ if [ $PLAN = 1 ]; then
     fi
   fi
   [ "${RELEASE_BY:-shipcrate}" = shipcrate ] || row "Built by" "$RELEASE_BY (your pipeline); shipcrate-manifest writes latest.json from its files"
-  row Release "github.com/$REPO/releases/tag/v$V$([ $PRE = 1 ] && echo ' (marked pre-release)')"
+  row Release "github.com/$REPO/releases/tag/$TAG$([ $PRE = 1 ] && echo ' (marked pre-release)')"
   if [ "${RELEASE_BY:-shipcrate}" = shipcrate ]; then row Files "$F; CI adds an SBOM, Sigstore signatures and a provenance attestation"
   else row Files "your pipeline's files as they are; shipcrate-manifest adds latest.json$(grep -q "^PUBLIC_KEY='[A-Za-z0-9+/=]\{40,\}'" release.conf && echo ' (+ .sig)') and SHA256SUMS if there's no checksum list"; fi
   row Notes "CHANGELOG.md '## [$V]'$( [ -n "$CREDIT" ] && echo " + credit line")"
@@ -208,7 +209,7 @@ if [ "$BUILD_WHERE" = local ]; then
 fi
 mkdir -p dist
 sh scripts/release-notes.sh "$V" "$NOTES" $FLAGS > dist/notes.md
-say ""; say "──── Release notes for v$V ────"; cat dist/notes.md; say "───────────────────────────────"
+say ""; say "──── Release notes for $TAG ────"; cat dist/notes.md; say "───────────────────────────────"
 if [ $DRY = 1 ]; then
   [ "$BUILD_WHERE" = local ] && ROLLOUT=$ROLLOUT sh scripts/manifest.sh "$V" $FLAGS >/dev/null && say "Manifest preview: dist/latest.json"
   say "Dry run: nothing was committed, tagged, pushed or published."; exit 0
@@ -223,23 +224,23 @@ if [ $SET_MIN = 1 ]; then   # keep the minimum for later releases (and for CI, w
   else printf "# Required update: copies older than this must update (scripts/min-version.sh). Empty = none.\nMIN_VERSION='%s'\n" "$MIN_VERSION" >> release.conf; fi
 fi
 git add -A && (git commit -qm "Release $V" || true)
-git tag -a "v$V" -m "$PRODUCT $V"
-git push -q && git push -q origin "v$V"
+git tag -a "$TAG" -m "$PRODUCT $V"
+git push -q && git push -q origin "$TAG"
 
 if [ "$BUILD_WHERE" = local ]; then
   ROLLOUT=$ROLLOUT sh scripts/manifest.sh "$V" $FLAGS
   set --; for f in dist/*; do case "$f" in dist/notes.md) ;; *) set -- "$@" "$f" ;; esac; done
   if [ $PRE = 1 ]; then set -- "$@" --prerelease; fi
-  gh release create "v$V" "$@" --repo "$REPO" --title "$PRODUCT $V" --notes-file dist/notes.md
+  gh release create "$TAG" "$@" --repo "$REPO" --title "$PRODUCT $V" --notes-file dist/notes.md
   [ $PRE = 0 ] && [ "$(live_mode)" = branch ] && { live_put dist/latest.json latest.json && say "✓ live manifest on the $LIVE_BRANCH branch (immutable releases)"; }
   sh scripts/channel.sh dist/latest.json || true
   sh scripts/notify.sh || true
 else
-  WAITF=SHA256SUMS; BY="CI is building v$V on every target (.github/workflows/release.yml)"
-  case "${RELEASE_BY:-shipcrate}" in shipcrate) ;; *) WAITF=latest.json; BY="${RELEASE_BY} is building and publishing v$V; shipcrate-manifest adds latest.json" ;; esac
+  WAITF=SHA256SUMS; BY="CI is building $TAG on every target (.github/workflows/release.yml)"
+  case "${RELEASE_BY:-shipcrate}" in shipcrate) ;; *) WAITF=latest.json; BY="${RELEASE_BY} is building and publishing $TAG; shipcrate-manifest adds latest.json" ;; esac
   say "→ $BY; waiting for the release…"
   i=0; rm -f "dist/$WAITF"
-  until gh release download "v$V" --repo "$REPO" --pattern "$WAITF" --dir dist --clobber >/dev/null 2>&1; do
+  until gh release download "$TAG" --repo "$REPO" --pattern "$WAITF" --dir dist --clobber >/dev/null 2>&1; do
     i=$((i+1)); [ $i -lt 120 ] || die "the release workflow didn't publish in 30 min: check the Actions tab, then bump the tap by hand"
     sleep 15
   done
@@ -250,5 +251,5 @@ if [ $PRE = 1 ]; then say "• pre-release: beta channel only; Homebrew and stab
 elif [ -n "$ROLLOUT_DAYS" ]; then say "• timed rollout: $ROLLOUT% → 100% over $ROLLOUT_DAYS days, on its own. Homebrew is updated now (its users choose when to upgrade)."; sh scripts/tap.sh "$V"
 elif [ "$ROLLOUT" -lt 100 ]; then say "• staged rollout at $ROLLOUT%: Homebrew follows when you run scripts/rollout.sh 100"
 else sh scripts/tap.sh "$V"; fi
-say "✓ Released $PRODUCT $V: https://github.com/$REPO/releases/tag/v$V"
+say "✓ Released $PRODUCT $V: https://github.com/$REPO/releases/tag/$TAG"
 say "  Verify: gh attestation verify <file> --repo $REPO"

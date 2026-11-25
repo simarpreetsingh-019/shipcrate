@@ -485,7 +485,7 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
   else
     # a release pipeline: started by a tag or a release, or (often started by hand: hwatch, apify-cli) one that
     # creates GitHub releases or publishes packages
-    MAKES_GH='gh release (create|upload)|softprops/action-gh-release|ncipollo/release-action|goreleaser/goreleaser-action|taiki-e/upload-rust-binary-action|upload-release-asset'
+    MAKES_GH='gh release (create|upload)|softprops/action-gh-release|ncipollo/release-action|goreleaser/goreleaser-action|taiki-e/upload-rust-binary-action|upload-release-asset|svenstaro/upload-release-action'
     MAKES_PKG='(npm|pnpm|yarn) publish|cargo publish|pypa/gh-action-pypi-publish|twine upload'
     trig() { awk '/^on:/{f=1;next} f && /^[^ #]/{exit} f' "$1" | grep -qE '^[[:space:]]+(release|tags):'; }
     # (in a monorepo, a workflow named after another product's tags, like mcp-release.yml, belongs to that product)
@@ -506,7 +506,7 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
   REGISTRY_GUESS=""
   case "$RELEASE_BY" in workflow:*)
     if cat "$TARGET"/.github/workflows/*.y*ml 2>/dev/null | grep -qE '(npm|pnpm|yarn) publish|changeset publish|pypa/gh-action-pypi-publish|twine upload' \
-       && ! cat "$TARGET"/.github/workflows/*.y*ml 2>/dev/null | grep -qE 'gh release upload|upload-release-asset|softprops/action-gh-release|taiki-e/upload-rust-binary|goreleaser/goreleaser-action'; then
+       && ! cat "$TARGET"/.github/workflows/*.y*ml 2>/dev/null | grep -qE 'gh release upload|upload-release-asset|softprops/action-gh-release|taiki-e/upload-rust-binary|goreleaser/goreleaser-action|svenstaro/upload-release-action'; then
       ASSET=none; REGISTRY_GUESS=1; ADOPT_NOTE="Installs come from your package registry: latest.json carries update notices only (ASSET=none). "; fi ;;
   esac
   # a release bot creates the tags and releases: shipcrate never tags or publishes, it only adds latest.json afterwards
@@ -574,8 +574,9 @@ put TAP_REPO "$TAP"; put TAP_FILE "$TAP_FILE"; put BINARY "$BINARY"; put BUNDLE_
 put BUILD_CMD "$BUILD_CMD"; put ARTIFACT "$ARTIFACT"; put VERSION_CMD "$VERSION_CMD"; put BUILD_WHERE "$BUILD_WHERE"
 put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; put NPM_PACKAGE "$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && { manifest_meta package 2>/dev/null || npm_wrapper "$BINARY" || echo "$TOKEN"; })"
 # tag prefix: what the project's own release tags look like (srgn-v0.14.4 → "srgn-v"); "v" by default
-TAG_PREFIX=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '[0-9]+\.[0-9]+\.[0-9]+' | head -20 \
-  | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+.*$//' | sort | uniq -c | sort -rn | awk 'NR==1 {print $2}')
+# (the newest 5 tags vote, so a style change wins; calendar versions count: helix's 25.07, 25.07.1 after v0.6.0)
+TAG_PREFIX=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '[0-9]+\.[0-9]+(\.[0-9]+)?([-+][0-9A-Za-z.-]*)?$' | head -5 \
+  | sed -E 's/[0-9]+\.[0-9]+(\.[0-9]+)?([-+][0-9A-Za-z.-]*)?$//' | sort | uniq -c | sort -rn | awk 'NR==1 {print $2}')
 # no version tags yet → "v"; tags without any prefix (hwatch: 0.4.2) → ""
 if ! git -C "$TARGET" tag -l 2>/dev/null | grep -qE '[0-9]+\.[0-9]+\.[0-9]+'; then TAG_PREFIX=v; fi
 case "$TAG_PREFIX" in *[!A-Za-z0-9._/-]*) TAG_PREFIX=v ;; esac
@@ -608,6 +609,7 @@ if [ "$RELEASE_BY" = shipcrate ] && [ -z "$LIVE_DIR" ]; then BETA_MANIFEST="http
 else BETA_MANIFEST="${RAW}beta.json"; fi
 put STABLE_MANIFEST "$STABLE_MANIFEST"; put BETA_MANIFEST "$BETA_MANIFEST"
 put TAG_PREFIX "$TAG_PREFIX"
+if [ -n "$TAG_PREFIX" ]; then put TAG_GLOB "${TAG_PREFIX}*"; else put TAG_GLOB "[0-9]*"; fi   # the release workflow's tag trigger
 put TARGETS "$TARGETS"; put KIT_VERSION "$KIT_VERSION"; put RELEASE_BY "$RELEASE_BY"; put ASSET_WINDOWS "${ASSET_WINDOWS:-}"
 
 # --- File list: "template-path target-path" per line.
