@@ -59,6 +59,15 @@ set_project_version() { if [ "${VERSION_CMD:-auto}" = auto ]; then write_version
 # The command users type: Cargo [[bin]] name (also in workspace member crates), package.json "bin",
 # pyproject [project.scripts]. Empty when the project doesn't say (then the package name is used).
 manifest_binary() {
+  # several programs (uv: uv and uv-dev; swc: swc and dbg-swc; workspace packages): the one named after the product ($1)
+  if [ -n "${1:-}" ]; then
+    for f in Cargo.toml crates/*/Cargo.toml */Cargo.toml; do [ -f "$f" ] || continue
+      awk '/^\[\[bin\]\]/{b=1;next} /^\[package\]/{p=1;b=0;next} /^\[/{b=0;p=0} (b||p) && /^name *=/{gsub(/^name *= *"|".*$/,""); print}' "$f"
+    done | grep -qxF "$1" && { [ -f "crates/$1/src/main.rs" ] || [ -f "$1/src/main.rs" ] || [ -f src/main.rs ] || grep -rqs "name *= *\"$1\"" --include=Cargo.toml . ; } && { echo "$1"; return 0; }
+    for f in $(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' 2>/dev/null); do
+      grep -q '"bin"' "$f" && grep -qE "\"$1\"[[:space:]]*:" "$f" && { echo "$1"; return 0; }
+    done
+  fi
   for f in Cargo.toml crates/*/Cargo.toml */Cargo.toml; do [ -f "$f" ] || continue
     b=$(awk '/^\[\[bin\]\]/{b=1;next} /^\[/{b=0} b && /^name *=/{gsub(/^name *= *"|".*$/,""); print; exit}' "$f"); [ -n "$b" ] && { echo "$b"; return 0; }; done
   if [ -f package.json ]; then
@@ -95,6 +104,15 @@ infer_assets() {
     END { for (t in best) { n = best[t]; gsub(ver, "{version}", n); print t, n } }' | sort
 }
 
+# The npm package that wraps a native program (biome: packages/@biomejs/biome, whose "bin" names biome), or nothing.
+npm_wrapper() {
+  for f in $(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' 2>/dev/null); do
+    grep -q '"bin"' "$f" && grep -qE "\"$1\"[[:space:]]*:" "$f" || continue
+    grep -q '"private"[[:space:]]*:[[:space:]]*true' "$f" && continue
+    sed -n 's/^[[:space:]]*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$f" | head -1; return 0
+  done; return 1
+}
+
 # A Tauri app's config file (src-tauri/tauri.conf.json by default; authme keeps it in core/)
 tauri_conf() { find "${1:-.}" -maxdepth 3 -name 'tauri.conf.json' -not -path '*/node_modules/*' 2>/dev/null | head -1; }
 
@@ -129,8 +147,9 @@ asset_for() {
   src=$ASSET; case "$1" in windows-*) [ -n "${ASSET_WINDOWS:-}" ] && src=$ASSET_WINDOWS ;; esac
   # a name for one platform (hand-named releases: ASSET_macos_x64='Mouser-macOS-intel.zip') wins, used as written
   eval "one=\${ASSET_$(printf '%s' "$1" | tr '-' '_'):-}"
-  [ -n "$one" ] && { printf '%s' "$one" | sed "s/{version}/${V:-}/g; s/{tag}/${TAG_PREFIX-v}${V:-}/g"; echo; return 0; }
-  a=$(printf '%s' "$src" | sed "s/{target}/$1/g; s/{triple}/$(target_triple "$1")/g; s/{tag}/${TAG_PREFIX-v}${V:-}/g; s/{version}/${V:-}/g; s/{os}/$os/g; s/{arch}/$ar/g; s/{uarch}/$uarch/g; s/{goos}/$goos/g; s/{Goos}/$Goos/g; s/{goarch}/$goarch/g")
+  sv=$(printf '%s' "${V:-}" | sed 's/[\/&|]/\\&/g'); st=$(printf '%s' "${TAG_PREFIX-v}${V:-}" | sed 's/[\/&|]/\\&/g')   # @biomejs/biome@2.6.9 has a /
+  [ -n "$one" ] && { printf '%s' "$one" | sed "s/{version}/$sv/g; s/{tag}/$st/g"; echo; return 0; }
+  a=$(printf '%s' "$src" | sed "s/{target}/$1/g; s/{triple}/$(target_triple "$1")/g; s/{tag}/$st/g; s/{version}/$sv/g; s/{os}/$os/g; s/{arch}/$ar/g; s/{uarch}/$uarch/g; s/{goos}/$goos/g; s/{Goos}/$Goos/g; s/{goarch}/$goarch/g")
   case "$1" in windows-*) [ -n "${ASSET_WINDOWS:-}" ] || \
     case "$a" in *.tar.gz|*.tgz|*.tar.xz) a=$(printf '%s' "$a" | sed 's/\.tar\.gz$/.zip/; s/\.tgz$/.zip/; s/\.tar\.xz$/.zip/') ;;
       *.zip|*.exe) ;; *) a="$a.exe" ;; esac ;;

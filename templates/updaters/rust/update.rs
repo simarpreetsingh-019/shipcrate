@@ -36,6 +36,8 @@ pub const REPO: &str = "{{REPO}}";
 /// Signed updates: the publisher's Ed25519 public key (base64), set by `scripts/keygen.sh`. Empty = not signed.
 pub const PUBLIC_KEY: &str = ""; // shipcrate:public-key
 pub const BINARY: &str = "{{BINARY}}";
+/// The npm package that delivers this program, if any (biome, swc: a Rust binary inside an npm package).
+pub const NPM_PACKAGE: &str = "{{NPM_PACKAGE}}";
 const OPT_OUT: &str = "{{ENV}}_NO_UPDATE_CHECK";
 const MANIFEST_ENV: &str = "{{ENV}}_UPDATE_MANIFEST";
 const CHANNEL_ENV: &str = "{{ENV}}_CHANNEL";
@@ -848,7 +850,23 @@ pub fn how() -> String {
     if is_homebrew() { format!("brew upgrade {BINARY}") }
     else if dist_updater().is_some() { format!("{BINARY}-update") }
     else if is_cargo_install() { format!("cargo install {BINARY}") }
+    else if is_npm() { format!("npm install -g {NPM_PACKAGE}@latest") }
+    else if is_pip() { format!("pipx upgrade {BINARY}  (or pip install -U {BINARY})") }
     else { format!("{BINARY} upgrade") }
+}
+
+/// Delivered by npm (the binary sits in node_modules): npm owns it, `upgrade` would fight npm.
+pub fn is_npm() -> bool {
+    current_exe().map(|p| p.to_string_lossy().replace('\\', "/").contains("/node_modules/")).unwrap_or(false)
+}
+
+/// Delivered by pip or pipx (uv, ruff: a Rust binary in a Python wheel): in a pipx venv, a virtualenv, or site-packages.
+pub fn is_pip() -> bool {
+    current_exe().map(|p| {
+        let s = p.to_string_lossy().replace('\\', "/");
+        s.contains("/pipx/venvs/") || s.contains("/site-packages/") || s.contains("/dist-packages/")
+            || p.parent().and_then(|d| d.parent()).map(|v| v.join("pyvenv.cfg").is_file()).unwrap_or(false)
+    }).unwrap_or(false)
 }
 
 pub fn is_homebrew() -> bool {
@@ -869,7 +887,7 @@ pub fn sha256_file(path: &Path) -> Option<String> {
 
 /// `upgrade`: download, verify the checksum, swap atomically, keep the previous binary for `--rollback`.
 pub fn upgrade(current: &str, rollback: bool) -> Result<String, String> {
-    if is_homebrew() || is_cargo_install() || dist_updater().is_some() {
+    if is_homebrew() || is_cargo_install() || is_npm() || is_pip() || dist_updater().is_some() {
         return Err(format!("installed with a package manager: run `{}`", how()));
     }
     upgrade_at(&current_exe()?, current, rollback, &Policy::from_env())

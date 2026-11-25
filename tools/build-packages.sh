@@ -118,6 +118,7 @@ rs = "\n".join(("// " + l[3:].lstrip() if l.startswith("//!") else l) for l in r
 rs = sub(rs, 'pub const REPO: &str = "{{REPO}}";', 'pub const REPO: &str = $repo;')
 rs = sub(rs, 'pub const PUBLIC_KEY: &str = "";', 'pub const PUBLIC_KEY: &str = $pk;')
 rs = sub(rs, 'pub const BINARY: &str = "{{BINARY}}";', 'pub const BINARY: &str = $bin;')
+rs = sub(rs, 'pub const NPM_PACKAGE: &str = "{{NPM_PACKAGE}}";', 'pub const NPM_PACKAGE: &str = $bin;')   # crate users: npm package named like the program
 rs = sub(rs, 'const OPT_OUT: &str = "{{ENV}}_NO_UPDATE_CHECK";', 'const OPT_OUT: &str = concat!($env, "_NO_UPDATE_CHECK");')
 rs = sub(rs, 'const MANIFEST_ENV: &str = "{{ENV}}_UPDATE_MANIFEST";', 'const MANIFEST_ENV: &str = concat!($env, "_UPDATE_MANIFEST");')
 rs = sub(rs, 'const CHANNEL_ENV: &str = "{{ENV}}_CHANNEL";', 'const CHANNEL_ENV: &str = concat!($env, "_CHANNEL");')

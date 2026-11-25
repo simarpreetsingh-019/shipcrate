@@ -376,6 +376,12 @@ GUESS_LANG=""
 # The project's own manifest knows its name and description (dist reads Cargo.toml the same way).
 META_NAME=$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest_meta name 2>/dev/null || true)
 META_DESC=$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest_meta description 2>/dev/null || true)
+# a workspace root's package.json names the workspace (monorepo-root, workspace, root), not the product: use the repo's name
+if [ -f "$TARGET/package.json" ] && grep -q '"private"[[:space:]]*:[[:space:]]*true' "$TARGET/package.json" \
+   && { grep -q '"workspaces"' "$TARGET/package.json" || [ -f "$TARGET/pnpm-workspace.yaml" ] || [ -f "$TARGET/turbo.json" ] || [ -f "$TARGET/lerna.json" ]; } \
+   && [ "$META_NAME" = "$(sed -n 's/^[[:space:]]*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$TARGET/package.json" | head -1 | sed 's#.*/##')" ]; then
+  META_NAME=${GUESS_REPO#*/}; META_NAME=${META_NAME:-$(basename "$TARGET")}; META_DESC=""
+fi
 ask NAME "Product name" "${META_NAME:-$(basename "$TARGET")}"
 ask TYPE "Type: app (macOS .app) or cli" "cli"
 case "$TYPE" in app|cli) ;; *) die "--type must be app or cli" ;; esac
@@ -392,7 +398,7 @@ ask TAP "Homebrew tap repository (owner/homebrew-name, or none)" "$OWNER/homebre
 ask DESC "One-line description" "${META_DESC:-$NAME}"
 if [ "$TYPE" = app ]; then ask BUNDLE "Bundle identifier" "com.$(printf '%s' "$OWNER" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-').$TOKEN"; fi
 
-BINARY=$(cd "$TARGET" && . "$T/common/scripts/lib.sh" && manifest_binary 2>/dev/null || true)   # the command users type (ast-grep, not ast-grep-cli)
+BINARY=$(cd "$TARGET" && . "$T/common/scripts/lib.sh" && manifest_binary "$TOKEN" 2>/dev/null || true)   # the command users type (ast-grep, not ast-grep-cli)
 case "$BINARY" in ""|*[!A-Za-z0-9._-]*) BINARY=$TOKEN ;; esac
 MODULE=$(printf '%s' "$TOKEN" | tr '.-' '__')
 CLASS=$(printf '%s' "$TOKEN" | awk -F'[-_.]' '{for(i=1;i<=NF;i++) printf "%s%s", toupper(substr($i,1,1)), substr($i,2)}')
@@ -497,10 +503,11 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
   fi
   # published to a package registry only (npm, PyPI) in any workflow, and no files attached to releases:
   # latest.json carries update notices only (the updaters tell npm/pipx users which command to run)
+  REGISTRY_GUESS=""
   case "$RELEASE_BY" in workflow:*)
     if cat "$TARGET"/.github/workflows/*.y*ml 2>/dev/null | grep -qE '(npm|pnpm|yarn) publish|changeset publish|pypa/gh-action-pypi-publish|twine upload' \
        && ! cat "$TARGET"/.github/workflows/*.y*ml 2>/dev/null | grep -qE 'gh release upload|upload-release-asset|softprops/action-gh-release|taiki-e/upload-rust-binary|goreleaser/goreleaser-action'; then
-      ASSET=none; ADOPT_NOTE="Installs come from your package registry: latest.json carries update notices only (ASSET=none). "; fi ;;
+      ASSET=none; REGISTRY_GUESS=1; ADOPT_NOTE="Installs come from your package registry: latest.json carries update notices only (ASSET=none). "; fi ;;
   esac
   # a release bot creates the tags and releases: shipcrate never tags or publishes, it only adds latest.json afterwards
   BOT=""
@@ -520,7 +527,8 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
   INFERRED=""
   # (also for dist and GoReleaser: their real names beat a config read, e.g. an old GoReleaser v0 template)
   case "$RELEASE_BY" in shipcrate) ;; *)
-    if [ -z "$FORCE_BY" ] && [ "$ASSET" != none ] && command -v gh >/dev/null 2>&1; then
+    # (also after a registry-only guess: the real release decides; tailwindcss attaches programs with gh release create)
+    if [ -z "$FORCE_BY" ] && { [ "$ASSET" != none ] || [ -n "${REGISTRY_GUESS:-}" ]; } && command -v gh >/dev/null 2>&1; then
       . "$T/common/scripts/lib.sh"
       # the newest stable release that has files (lazyjj's two newest have none)
       for LT in $(timed 30 command gh release list --repo "$REPO" --exclude-pre-releases --limit 6 --json tagName -q '.[].tagName' 2>/dev/null | grep -vx channel); do
@@ -532,6 +540,7 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
         if [ -n "$ANY" ]; then ASSET=none; ADOPT_NOTE="${ADOPT_NOTE}Your release $LT ships $ANY with no platform in its name (one file for every platform): latest.json carries update notices only (ASSET=none). "; break; fi
       done
       if [ -n "$INFERRED" ]; then
+          [ -n "${REGISTRY_GUESS:-}" ] && ADOPT_NOTE=$(printf '%s' "$ADOPT_NOTE" | sed 's/Installs come from your package registry: latest.json carries update notices only (ASSET=none). //')
           TARGETS=$(printf '%s\n' "$INFERRED" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//')
           ASSET=$(printf '%s\n' "$INFERRED" | head -1 | awk '{print $2}')
           ADOPT_NOTE="${ADOPT_NOTE}File names read from your release $LT: $TARGETS. "
@@ -563,7 +572,7 @@ put() { printf 's|{{%s}}|%s|g\n' "$1" "$(printf '%s' "$2" | sed 's/[\\|&]/\\&/g'
 put PRODUCT "$NAME"; put TOKEN "$TOKEN"; put TYPE "$TYPE"; put LANG "$KLANG"; put REPO "$REPO"; put OWNER "$OWNER"
 put TAP_REPO "$TAP"; put TAP_FILE "$TAP_FILE"; put BINARY "$BINARY"; put BUNDLE_ID "${BUNDLE:-none}"; put ASSET "$ASSET"
 put BUILD_CMD "$BUILD_CMD"; put ARTIFACT "$ARTIFACT"; put VERSION_CMD "$VERSION_CMD"; put BUILD_WHERE "$BUILD_WHERE"
-put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; put NPM_PACKAGE "$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest_meta package 2>/dev/null || echo "$TOKEN")"
+put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; put NPM_PACKAGE "$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && { manifest_meta package 2>/dev/null || npm_wrapper "$BINARY" || echo "$TOKEN"; })"
 # tag prefix: what the project's own release tags look like (srgn-v0.14.4 → "srgn-v"); "v" by default
 TAG_PREFIX=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '[0-9]+\.[0-9]+\.[0-9]+' | head -20 \
   | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+.*$//' | sort | uniq -c | sort -rn | awk 'NR==1 {print $2}')
@@ -580,7 +589,7 @@ LIVE_DIR=""
 if [ -n "$FAMS$(printf '%s' "$FAMS" | tr -d '\n')" ] && [ "$(printf '%s\n' "$FAMS" | awk 'END {print NR}')" -gt 1 ]; then
   # this product's family: NAME-v / NAME- first, then plain v or none; its live manifests get their own folder, since
   # GitHub's "latest release" may belong to another product (githits: latest was the MCP server's)
-  MINE=$(printf '%s\n' "$FAMS" | grep -xE "$TOKEN-v?|${TOKEN}_v?" | head -1)
+  MINE=$(printf '%s\n' "$FAMS" | grep -xE "$TOKEN-v?|${TOKEN}_v?|(@[A-Za-z0-9._-]+/)?$TOKEN@v?" | head -1)   # changesets: @biomejs/biome@2.6.9
   [ -n "$MINE" ] || MINE=$(printf '%s\n' "$FAMS" | grep -xE 'v?' | head -1)
   TAG_PREFIX=${MINE:-$TAG_PREFIX}; LIVE_DIR=$TOKEN
   ADOPT_NOTE="${ADOPT_NOTE}Several products release from this repo ($(printf '%s\n' "$FAMS" | sed 's/^$/(no prefix)/' | tr '\n' ' ' | sed 's/ $//')): this one uses tags '${TAG_PREFIX}X.Y.Z' and its own manifest folder ($LIVE_DIR/ on the shipcrate-channel branch). "

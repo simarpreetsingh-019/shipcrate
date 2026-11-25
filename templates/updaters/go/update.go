@@ -46,6 +46,7 @@ const (
 	Repo        = "{{REPO}}"
 	PublicKey   = "" // shipcrate:public-key  (signed updates: the publisher's Ed25519 key, set by scripts/keygen.sh)
 	Binary      = "{{BINARY}}"
+	NpmPackage  = "{{NPM_PACKAGE}}" // the npm package that delivers this program, if any (esbuild)
 	optOut      = "{{ENV}}_NO_UPDATE_CHECK"
 	manifestEnv = "{{ENV}}_UPDATE_MANIFEST"
 	channelEnv  = "{{ENV}}_CHANNEL"
@@ -443,6 +444,10 @@ func How() string {
 	switch {
 	case strings.Contains(e, "/Cellar/") || strings.Contains(e, "/homebrew/") || strings.Contains(e, "/linuxbrew/"):
 		return "brew upgrade " + Binary
+	case strings.Contains(e, "/node_modules/"): // delivered by npm: npm owns it
+		return "npm install -g " + NpmPackage + "@latest"
+	case strings.Contains(e, "/pipx/venvs/") || strings.Contains(e, "/site-packages/") || fileExists(filepath.Join(filepath.Dir(filepath.Dir(exePath())), "pyvenv.cfg")):
+		return "pipx upgrade " + Binary + "  (or pip install -U " + Binary + ")"
 	case strings.Contains(e, "/go/bin/"):
 		return "go install " + "github.com/" + Repo + "@latest"
 	default:
@@ -663,3 +668,5 @@ func tarMembers(t *tar.Reader, binary string) ([][]byte, error) {
 		}
 	}
 }
+
+func fileExists(p string) bool { st, err := os.Stat(p); return err == nil && !st.IsDir() }
