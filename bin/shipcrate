@@ -544,7 +544,7 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
         # (the name already chosen wins when files carry it: atuin ships atuin-… and atuin-server-…)
         FB=$( (echo "$BINARY"; cd "$TARGET" && manifest_binaries | sort -u | awk '{print length, $0}' | sort -rn | cut -d' ' -f2-) | while read -r c; do
                [ -n "$c" ] && printf '%s\n' "$NAMES" | tr 'A-Z' 'a-z' | grep -E '(darwin|macos|apple|linux|windows|win64|osx)' \
-                 | grep -vE '\.(deb|rpm|sha256|sha512|sig|asc|pem|json|txt|msi|pkg|dmg|whl|apk)$|-installer\.(sh|ps1)$|-update(\.exe)?$' | grep -qE "^$(printf '%s' "$c" | tr 'A-Z' 'a-z' | sed 's/[.]/\\./g')[-_.]" && { echo "$c"; break; }; done || true)
+                 | grep -vE '\.(deb|rpm|sha256|sha512|b3|b2|md5|sha1|sig|asc|pem|json|txt|msi|pkg|dmg|whl|apk)$|-installer\.(sh|ps1)$|-update(\.exe)?$' | grep -qE "^$(printf '%s' "$c" | tr 'A-Z' 'a-z' | sed 's/[.]/\\./g')[-_.]" && { echo "$c"; break; }; done || true)
         # Go has no manifest list: when GoReleaser didn't name the program, the name every file starts with (supabase_…)
         if [ -z "$FB" ] && [ "$KLANG" = go ] && [ -z "${GB:-}" ]; then
           FB=$(printf '%s\n' "$NAMES" | grep -E '\.(tar\.gz|zip|tgz|tar\.xz)$' | sed -E 's/[-_].*//' | sort -u)
@@ -572,6 +572,7 @@ if [ $ADOPT_OK = 1 ] && [ "$TYPE" = cli ]; then
           [ -n "${REGISTRY_GUESS:-}" ] && ADOPT_NOTE=$(printf '%s' "$ADOPT_NOTE" | sed 's/Installs come from your package registry: latest.json carries update notices only (ASSET=none). //')
           TARGETS=$(printf '%s\n' "$INFERRED" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//')
           ASSET=$(printf '%s\n' "$INFERRED" | head -1 | awk '{print $2}')
+          FILES_TAG=$LT
           ADOPT_NOTE="${ADOPT_NOTE}File names read from your release $LT: $TARGETS. "
       fi
     fi ;;
@@ -620,7 +621,10 @@ if [ -n "$FAMS$(printf '%s' "$FAMS" | tr -d '\n')" ] && [ "$(printf '%s\n' "$FAM
   # this product's family: NAME-v / NAME- first, then plain v or none; its live manifests get their own folder, since
   # GitHub's "latest release" may belong to another product (githits: latest was the MCP server's)
   # (an empty family is real: ripgrep's own tags are 16.0.0, its crates' ignore-0.4.x)
-  if printf '%s\n' "$FAMS" | grep -qxE "$TOKEN-v?|${TOKEN}_v?|(@[A-Za-z0-9._-]+/)?$TOKEN@v?"; then   # changesets: @biomejs/biome@2.6.9
+  # the family of the release the files were read from wins (watchexec: the program is v2.8.0, watchexec-v8.4.4 is its library)
+  FT=$(printf '%s' "${FILES_TAG:-}" | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+.*$//')
+  if [ -n "${FILES_TAG:-}" ] && printf '%s\n' "$FAMS" | grep -qxF -- "$FT"; then TAG_PREFIX=$FT
+  elif printf '%s\n' "$FAMS" | grep -qxE "$TOKEN-v?|${TOKEN}_v?|(@[A-Za-z0-9._-]+/)?$TOKEN@v?"; then   # changesets: @biomejs/biome@2.6.9
     TAG_PREFIX=$(printf '%s\n' "$FAMS" | grep -xE "$TOKEN-v?|${TOKEN}_v?|(@[A-Za-z0-9._-]+/)?$TOKEN@v?" | head -1)
   elif printf '%s\n' "$FAMS" | grep -qx 'v'; then TAG_PREFIX=v
   elif printf '%s\n' "$FAMS" | grep -qx ''; then TAG_PREFIX=''
