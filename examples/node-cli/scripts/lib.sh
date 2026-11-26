@@ -91,7 +91,7 @@ manifest_binary() {
 # infer_assets VERSION < file names: one "target name" line per platform found in a release's files, with the version
 # replaced by {version}. Reads names like dust-v1.2.7-aarch64-apple-darwin.tar.gz, whiskers-x86_64-pc-windows-msvc.exe
 # or undatum-macos-arm64; skips checksums, signatures, packages (.deb .rpm .dmg .msi .pkg .whl), source archives and
-# 32-bit or musl/gnullvm builds when a regular one exists.
+# 32-bit or musl/gnullvm builds when a regular one exists (musl builds are also listed as linux-musl-ARCH).
 infer_assets() {
   # (optional $2: the program's name; when some files start with it, only those count)
   _in=$(cat); _p=$(printf '%s' "${2:-}" | tr 'A-Z' 'a-z')
@@ -111,6 +111,8 @@ infer_assets() {
       # no CPU in the name (Mouser-macOS.zip, Mouser-Linux.zip): a guess that names stating the CPU always beat
       if (ar == "") { ar = (os == "macos" && l !~ /intel/) ? "arm64" : "x64"; score += 5 }
       pick(os "-" ar, n, score)
+      # musl builds (Alpine) as their own platform too, so install.sh there gets one that runs
+      if (os == "linux" && l ~ /musl/ && l !~ /gnullvm/) pick("linux-musl-" ar, n, score - 10)
     }
     function pick(t, n, sc) { if (!(t in best) || sc < bs[t]) { best[t] = n; bs[t] = sc } }
     END { for (t in best) { n = best[t]; gsub(ver, "{version}", n); print t, n } }' | sort
@@ -219,6 +221,7 @@ target_triple() {
   case "$1" in
     macos-arm64) echo aarch64-apple-darwin ;; macos-x64) echo x86_64-apple-darwin ;;
     linux-x64) echo x86_64-unknown-linux-gnu ;; linux-arm64) echo aarch64-unknown-linux-gnu ;;
+    linux-musl-x64) echo x86_64-unknown-linux-musl ;; linux-musl-arm64) echo aarch64-unknown-linux-musl ;;
     windows-x64) echo x86_64-pc-windows-msvc ;; windows-arm64) echo aarch64-pc-windows-msvc ;; *) echo "$1" ;;
   esac
 }

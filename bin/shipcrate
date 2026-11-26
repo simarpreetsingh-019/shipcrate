@@ -567,6 +567,8 @@ if [ $ADOPT_OK = 1 ]; then   # apps too: Stats builds and publishes its .dmg wit
         [ -n "$FB" ] && [ "$FB" != "$BINARY" ] && { ADOPT_NOTE="${ADOPT_NOTE}Program name from your release files: $FB. "; BINARY=$FB; }
         INFERRED=$(printf '%s\n' "$NAMES" | infer_assets "$LV" "$BINARY" || true)
         INFERRED=$(printf '%s\n' "$INFERRED" | grep -E '^[A-Za-z0-9_-]+ [A-Za-z0-9._+{}-]+$' || true)   # file names from GitHub: safe characters only
+        # musl builds come along only from a pipeline that makes them; shipcrate's own build has no musl runner
+        [ "$RELEASE_BY" = shipcrate ] && INFERRED=$(printf '%s\n' "$INFERRED" | grep -v '^linux-musl-' || true)
         # Swift tools name their macOS build after the program alone (swiftformat.zip, portable_swiftlint.zip): one
         # universal program for both Mac chips
         if [ "$KLANG" = swift ] && ! printf '%s\n' "$INFERRED" | grep -q '^macos-'; then

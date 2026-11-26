@@ -608,7 +608,7 @@ pub fn is_newer(a: &str, b: &str) -> bool {
 pub fn platform_key() -> String {
     let os = env::consts::OS; // "macos", "windows", "linux"
     let arch = match env::consts::ARCH { "aarch64" => "arm64", "x86_64" => "x64", a => a };
-    format!("{os}-{arch}")
+    if cfg!(target_env = "musl") { format!("linux-musl-{arch}") } else { format!("{os}-{arch}") }
 }
 
 pub fn default_manifest_url() -> String {
@@ -706,7 +706,20 @@ pub fn parse_manifest(body: &str, key: &str, p: &Policy) -> Option<Latest> {
 
 pub fn fetch_latest(p: &Policy) -> Option<Latest> {
     let body = fetch_manifest_body(p).ok()?;
-    parse_manifest(&body, &platform_key(), p)
+    parse_here(&body, p)
+}
+
+/// The manifest for this machine. A musl build with no linux-musl-ARCH entry (an older latest.json) takes the
+/// regular Linux entry only when that file is itself a musl build: a glibc program wouldn't run here.
+fn parse_here(body: &str, p: &Policy) -> Option<Latest> {
+    let mut l = parse_manifest(body, &platform_key(), p)?;
+    if l.asset.is_none() && cfg!(target_env = "musl") {
+        let arch = match env::consts::ARCH { "aarch64" => "arm64", "x86_64" => "x64", a => a };
+        if let Some(g) = parse_manifest(body, &format!("linux-{arch}"), p) {
+            l.asset = g.asset.filter(|a| a.name.contains("musl"));
+        }
+    }
+    Some(l)
 }
 
 fn cache_file() -> Option<PathBuf> {
@@ -935,7 +948,7 @@ pub fn upgrade_at(exe: &Path, current: &str, rollback: bool, p: &Policy) -> Resu
         return Ok("Rolled back to the previous version.".into());
     }
     let body = fetch_manifest_body(p)?;
-    let latest = parse_manifest(&body, &platform_key(), p).ok_or("bad manifest")?;
+    let latest = parse_here(&body, p).ok_or("bad manifest")?;
     // An explicit upgrade ignores staged rollout; a pulled (yanked) version may move back to an older good one.
     if !is_newer(&latest.version, current) && !(latest.is_yanked(current) && latest.version != current.trim_start_matches('v')) {
         return Ok(format!("{BINARY} {current} is the latest version."));

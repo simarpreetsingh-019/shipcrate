@@ -28,7 +28,9 @@ say "→ Reading the $NAME release manifest…"
 curl -fsSL --proto '=https,file' "$MANIFEST_URL" -o "$TMP/latest.json" || fail "couldn't read $MANIFEST_URL"
 TAG=$(sed -n 's/^ *"tag": *"\([^"]*\)".*/\1/p' "$TMP/latest.json" | head -1)
 pick() { grep -E "^ *\"$1\": *\{" "$TMP/latest.json" | head -1; }
-LINE=$(pick "$OS-$ARCH"); [ -n "$LINE" ] || LINE=$(pick "$OS"); [ -n "$LINE" ] || LINE=$(pick any)
+MUSL=""; [ "$OS" = linux ] && ls /lib/ld-musl-* >/dev/null 2>&1 && MUSL=1   # Alpine and other musl systems
+LINE=""; [ -n "$MUSL" ] && LINE=$(pick "linux-musl-$ARCH")
+[ -n "$LINE" ] || LINE=$(pick "$OS-$ARCH"); [ -n "$LINE" ] || LINE=$(pick "$OS"); [ -n "$LINE" ] || LINE=$(pick any)
 [ -n "$LINE" ] || fail "release $TAG has no build for $OS-$ARCH."
 field() { printf '%s' "$LINE" | sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p"; }
 ASSET=$(field name); URL=$(field url); EXPECTED=$(field sha256)
@@ -81,7 +83,7 @@ else
   fi
   [ -f "$TMP/x/$BINARY" ] && [ ! -L "$TMP/x/$BINARY" ] || fail "no $BINARY inside the archive."
   # Alpine and other musl systems can't run a program built for glibc ("not found" when you run it)
-  if [ "$OS" = linux ] && { ls /lib/ld-musl-* >/dev/null 2>&1; } && head -c 8192 "$TMP/x/$BINARY" | grep -aq 'ld-linux'; then
+  if [ -n "$MUSL" ] && head -c 8192 "$TMP/x/$BINARY" | grep -aq 'ld-linux'; then
     fail "this release's Linux build needs glibc, and this system uses musl (Alpine). Ask $REPO for a musl or static build."
   fi
   DEST="${INSTALL_DIR:-}"; if [ -z "$DEST" ]; then if [ -w /usr/local/bin ]; then DEST=/usr/local/bin; else DEST="$HOME/.local/bin"; fi; fi
