@@ -223,6 +223,10 @@ printf 'productType = "com.apple.product-type.application";\nSDKROOT = macosx;\n
 sh bin/shipcrate init "$XA" --yes --name Stats --repo o/stats --tap none >/dev/null 2>&1
 grep -q "^TYPE='app'" "$XA/release.conf" && grep -q "^BUNDLE_ID='eu.example.Stats'" "$XA/release.conf" \
   && ok "Xcode Mac app detected as an app, bundle id from the project" || bad "Xcode Mac app: $(grep -E '^(TYPE|BUNDLE_ID)=' "$XA/release.conf" 2>/dev/null | tr '\n' ' ')"
+# A Gradle project (pinterest/ktlint): its own build, not a Rust guess
+KG="$WORK/gradle"; mkdir -p "$KG"; echo 'plugins { kotlin("jvm") }' > "$KG/build.gradle.kts"
+sh bin/shipcrate init "$KG" --yes --name kg --type cli --repo o/kg --tap none >/dev/null 2>&1
+grep -q 'cargo' "$KG/release.conf" && bad "Gradle project got a Rust build" || ok "Gradle project: its own build, not Rust (ktlint)"
 # notify-test: a pretend newer release on 127.0.0.1 reaches the program, the real cache isn't used
 NT=$(cd examples/node-cli && sh ../../bin/shipcrate notify-test --kind security -- sh -c 'curl -s "$HELLO_NODE_UPDATE_MANIFEST"; echo " cache=$XDG_CACHE_HOME"' 2>&1)
 printf '%s' "$NT" | grep -q '"version":"1.0.1"' && printf '%s' "$NT" | grep -q '"security":true' && printf '%s' "$NT" | grep -q 'cache=.*shipcrate-notify-test' \

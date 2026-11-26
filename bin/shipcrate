@@ -378,6 +378,9 @@ GUESS_LANG=""
 [ -f "$TARGET/package.json" ] && GUESS_LANG=${GUESS_LANG:-node}
 [ -f "$TARGET/go.mod" ] && GUESS_LANG=${GUESS_LANG:-go}
 { [ -f "$TARGET/Makefile" ] || [ -f "$TARGET/CMakeLists.txt" ] || [ -f "$TARGET/meson.build" ] || [ -f "$TARGET/build.zig" ]; } && GUESS_LANG=${GUESS_LANG:-other}
+# Kotlin/Java (Gradle, Maven: ktlint), .NET, Deno, Elixir: your own build, never a Rust guess
+for f in "$TARGET"/build.gradle* "$TARGET"/settings.gradle* "$TARGET"/pom.xml "$TARGET"/*.sln "$TARGET"/*.csproj "$TARGET"/deno.json* "$TARGET"/mix.exs; do
+  [ -f "$f" ] && { GUESS_LANG=${GUESS_LANG:-other}; break; }; done
 
 # The project's own manifest knows its name and description (dist reads Cargo.toml the same way).
 META_NAME=$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && manifest_meta name 2>/dev/null || true)
