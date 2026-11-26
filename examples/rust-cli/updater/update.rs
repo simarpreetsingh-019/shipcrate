@@ -964,14 +964,17 @@ pub fn upgrade_at(exe: &Path, current: &str, rollback: bool, p: &Policy) -> Resu
             return Err("checksum mismatch: download rejected, nothing changed".to_string());
         }
         let is_archive = [".tar.gz", ".tgz", ".tar.xz", ".zip"].iter().any(|e| asset.name.ends_with(e));
-        let ok = if is_archive {
+        let pkg = asset.name.ends_with(".pkg");   // a Mac package (hugo): opened with pkgutil, no admin rights, nothing run
+        let ok = if pkg {
+            Command::new("pkgutil").args(["--expand-full", &a]).arg(tmp.join("pkg")).status().map(|s| s.success()).unwrap_or(false)
+        } else if is_archive {
             // GNU tar (Linux) can't read .zip: unzip first when it's there, then the system tar (bsdtar reads zip)
             (asset.name.ends_with(".zip") && Command::new("unzip").args(["-qo", &a, "-d"]).arg(&tmp).stdout(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false))
                 || Command::new("tar").args(["-xf", &a, "-C"]).arg(&tmp).status().map(|s| s.success()).unwrap_or(false)
         } else {
             fs::rename(&archive, tmp.join(&file)).is_ok() // the release file is the program itself
         };
-        let new = match unpacked_binary(&tmp, &file) { Some(p) if ok => p, _ => return Err("couldn't unpack the release".into()) };
+        let new = match unpacked_binary(&if pkg { tmp.join("pkg") } else { tmp.clone() }, &file) { Some(p) if ok => p, _ => return Err("couldn't unpack the release".into()) };
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

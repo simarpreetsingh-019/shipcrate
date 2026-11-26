@@ -462,6 +462,15 @@ def _member_ok(name, binary):
 def _payload(asset_name, data, binary):
     """The program's bytes from a .zip or tar archive (gz, xz…): exactly one regular file named like it, else None.
     A release file that isn't an archive is the program itself."""
+    if asset_name.endswith(".pkg"):   # a Mac package (hugo): opened with pkgutil, no admin rights, nothing run
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            ar = Path(d) / "a.pkg"
+            ar.write_bytes(data)
+            if subprocess.run(["pkgutil", "--expand-full", str(ar), str(Path(d) / "x")], capture_output=True).returncode:
+                return None
+            c = Path(d) / "x" / "Payload" / binary
+            return c.read_bytes() if c.is_file() and not c.is_symlink() else None
     if not asset_name.endswith((".tar.gz", ".tgz", ".tar.xz", ".zip")):
         return data
     if asset_name.endswith(".zip"):

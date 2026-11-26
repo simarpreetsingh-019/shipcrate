@@ -609,6 +609,27 @@ func Payload(assetName string, data []byte, binary string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+	case strings.HasSuffix(assetName, ".pkg"): // a Mac package (hugo): opened with pkgutil, no admin rights, nothing run
+		d, err := os.MkdirTemp("", token+"-pkg-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(d)
+		ar := filepath.Join(d, assetName)
+		if err := os.WriteFile(ar, data, 0o600); err != nil {
+			return nil, err
+		}
+		if err := exec.Command("pkgutil", "--expand-full", ar, filepath.Join(d, "x")).Run(); err != nil {
+			return nil, errors.New("couldn't open the .pkg")
+		}
+		c := filepath.Join(d, "x", "Payload", binary)
+		if st, err := os.Lstat(c); err == nil && st.Mode().IsRegular() {
+			b, _ := os.ReadFile(c)
+			found = append(found, b)
+		}
+		if len(found) == 0 {
+			return nil, errors.New("no " + binary + " in the .pkg")
+		}
 	case strings.HasSuffix(assetName, ".tar.xz"): // no xz in Go's standard library: let the system tar read it
 		d, err := os.MkdirTemp("", token+"-xz-")
 		if err != nil {

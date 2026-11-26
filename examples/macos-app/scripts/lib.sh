@@ -98,13 +98,14 @@ infer_assets() {
   _np=$( [ -n "$_p" ] && printf '%s\n' "$_in" | tr 'A-Z' 'a-z' | grep -cE "^$(printf '%s' "$_p" | sed 's/[.]/\\./g')[-_.]" || true); _np=${_np:-0}
   printf '%s\n' "$_in" | awk -v ver="$1" -v pref="$( [ "$_np" -gt 0 ] && printf '%s' "$_p")" -v npref="$_np" '
     function lc(s) { return tolower(s) }
-    /\.(sha256|sha512|sha256sum|sha512sum|sha256sums|bsdiff|xdelta|delta|patch|sig|pem|asc|minisig|b3|b2|md5|sha1|sigstore\.json|intoto\.jsonl|json|txt|deb|rpm|dmg|msi|pkg|whl|apk|appimage|AppImage|nupkg|sbom|spdx\.json)$/ { next }
+    /\.(sha256|sha512|sha256sum|sha512sum|sha256sums|bsdiff|xdelta|delta|patch|sig|pem|asc|minisig|b3|b2|md5|sha1|sigstore\.json|intoto\.jsonl|json|txt|deb|rpm|dmg|msi|whl|apk|appimage|AppImage|nupkg|sbom|spdx\.json)$/ { next }
     /-update(\.exe)?$|-installer\.(sh|ps1)$/ { next }   # the dist updater program and installer scripts (xleak-…-update)
     pref != "" && index(tolower($0), pref) != 1 && npref > 0 { next }   # several programs (apify, actor): the one asked for
     { n = $0; l = lc(n)
       os = ""; if (l ~ /(apple-darwin|darwin|macos|[^a-z]mac[^a-z]|osx)/) os = "macos"; else if (l ~ /linux/) os = "linux"; else if (l ~ /(windows|[^a-z]win(64|32)?[^a-z]|pc-windows)/) os = "windows"
       if (os == "" || l ~ /(i686|i386|armv7|arm-unknown|gnueabi|android|riscv|powerpc|ppc64|s390x|loongarch|mips|sparc)/) next   # (android: bottom, zoxide ship linux-android)
       score = 0; if (l ~ /(musl|gnullvm|-gnu\.zip|baseline)/) score += 10; score += length(n) / 100
+      if (l ~ /\.pkg$/) { if (os != "macos") next; score += 30 }   # a Mac .pkg only as the last choice (hugo)
       if (os == "windows" && l !~ /\.(zip|exe)$/) score += 20   # Windows: .zip or .exe over .tar.gz (supabase ships both)
       ar = ""; if (l ~ /(aarch64|arm64)/) ar = "arm64"; else if (l ~ /(x86_64|amd64|x64)/) ar = "x64"
       if (ar == "" && os == "macos" && l ~ /universal/) { pick(os "-arm64", n, score + 3); pick(os "-x64", n, score + 3); next }

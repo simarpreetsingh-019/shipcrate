@@ -34,6 +34,7 @@ if [ "$TYPE" = cli ]; then
            else powershell -NoProfile -Command "Compress-Archive -Path 'stage/$BINARY' -DestinationPath 'dist/$A'"; fi ;;
     *.tar.gz|*.tgz) tar -czf "dist/$A" -C stage "$BINARY" ;;
     *.tar.xz) tar -cJf "dist/$A" -C stage "$BINARY" ;;
+    *.pkg) pkgbuild --quiet --root stage --identifier test.shipcrate --install-location /usr/local/bin "dist/$A" ;;   # a Mac .pkg (hugo)
     *) cp "stage/$BINARY" "dist/$A" ;;   # raw: the program itself
   esac
 else

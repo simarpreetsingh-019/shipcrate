@@ -67,6 +67,8 @@ else
   case "$ASSET" in
     *.tar.gz|*.tgz) tar -xf "$TMP/$ASSET" -C "$TMP/x" || fail "couldn't unpack." ;;
     *.tar.xz) tar -xf "$TMP/$ASSET" -C "$TMP/x" 2>/dev/null || fail "couldn't unpack the .tar.xz$(command -v xz >/dev/null 2>&1 || echo ': install xz (xz-utils) and try again')." ;;
+    *.pkg) [ "$OS" = macos ] || fail "$ASSET is a macOS package."
+           pkgutil --expand-full "$TMP/$ASSET" "$TMP/x/pkg" >/dev/null || fail "couldn't open the .pkg." ;;   # no admin rights, nothing run
     *.zip) if command -v unzip >/dev/null 2>&1; then unzip -qo "$TMP/$ASSET" -d "$TMP/x" >/dev/null || fail "couldn't unzip."   # GNU tar can't read zip
            else tar -xf "$TMP/$ASSET" -C "$TMP/x" 2>/dev/null || fail "couldn't unpack the .zip: install unzip and try again."; fi ;;
     *) cp "$TMP/$ASSET" "$TMP/x/$BINARY" ;;                                                       # the program itself, no archive
@@ -78,8 +80,12 @@ else
   if [ ! -f "$TMP/x/$BINARY" ]; then   # in a bin/ folder (GoReleaser's cli/cli: gh_2.6.0_macOS_arm64/bin/gh)
     set -- "$TMP"/x/bin/"$BINARY" "$TMP"/x/*/bin/"$BINARY" "$TMP"/x/usr/bin/"$BINARY" "$TMP"/x/*/usr/bin/"$BINARY"; for c; do [ -f "$c" ] && [ ! -L "$c" ] && { mv "$c" "$TMP/x/$BINARY"; break; }; done
   fi
-  if [ ! -f "$TMP/x/$BINARY" ]; then   # an archive holding exactly one file (named by version or commit): that's the program
+  if [ ! -f "$TMP/x/$BINARY" ] && [ ! -d "$TMP/x/pkg" ]; then   # an archive holding exactly one file (named by version or commit): that's the program
     ONE=$(find "$TMP/x" -maxdepth 2 -type f | grep -vE '/(README|LICENSE|CHANGELOG)[^/]*$' || true)
+    [ "$(printf '%s\n' "$ONE" | grep -c .)" = 1 ] && [ ! -L "$ONE" ] && mv "$ONE" "$TMP/x/$BINARY"
+  fi
+  if [ ! -f "$TMP/x/$BINARY" ] && [ -d "$TMP/x/pkg" ]; then   # a .pkg: the program in its Payload (hugo: Payload/hugo)
+    ONE=$(find "$TMP/x/pkg" -path '*Payload*' -type f -name "$BINARY" 2>/dev/null)
     [ "$(printf '%s\n' "$ONE" | grep -c .)" = 1 ] && [ ! -L "$ONE" ] && mv "$ONE" "$TMP/x/$BINARY"
   fi
   [ -f "$TMP/x/$BINARY" ] && [ ! -L "$TMP/x/$BINARY" ] || fail "no $BINARY inside the archive."

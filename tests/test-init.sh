@@ -368,6 +368,8 @@ r=$(printf 'fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz\nfd-v10.5.2-x86_64-unknow
 [ "$r" = "linux-musl-x64 fd-v{version}-x86_64-unknown-linux-musl.tar.gz linux-x64 fd-v{version}-x86_64-unknown-linux-gnu.tar.gz " ] && ok "musl builds are listed as linux-musl-x64, glibc stays linux-x64 (fd)" || bad "musl: $r"
 r=$(printf 'typst-riscv64gc-unknown-linux-gnu.tar.xz\ntypst-powerpc64le-unknown-linux-gnu.tar.xz\ntypst-x86_64-unknown-linux-musl.tar.xz\n' | IA 0.15.1 | tr '\n' ' ')
 [ "$r" = "linux-musl-x64 typst-x86_64-unknown-linux-musl.tar.xz linux-x64 typst-x86_64-unknown-linux-musl.tar.xz " ] && ok "RISC-V and PowerPC builds are never taken for x64 (typst)" || bad "typst: $r"
+r=$(printf 'hugo_0.170.1_darwin-universal.pkg\nhugo_0.170.1_linux-amd64.tar.gz\nhugo_0.170.1_linux-amd64.pkg\n' | IA 0.170.1 | tr '\n' ' ')
+[ "$r" = "linux-x64 hugo_{version}_linux-amd64.tar.gz macos-arm64 hugo_{version}_darwin-universal.pkg macos-x64 hugo_{version}_darwin-universal.pkg " ] && ok "a Mac .pkg is used when it's the only Mac download (hugo)" || bad "hugo: $r"
 grep -q 'unzip -qo' templates/common/install.sh && grep -q 'ld-musl' templates/common/install.sh && ok "install.sh unzips on Linux and refuses glibc builds on musl" || bad "install.sh: Linux zip or musl check missing"
 r=$(printf 'xleak-aarch64-apple-darwin-update\nxleak-aarch64-apple-darwin.tar.xz\nxleak-installer.sh\n' | IA 0)
 [ "$r" = "macos-arm64 xleak-aarch64-apple-darwin.tar.xz" ] && ok "dist's NAME-update program and installer scripts skipped (xleak)" || bad "update: $r"
