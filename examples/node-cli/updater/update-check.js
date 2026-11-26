@@ -287,8 +287,10 @@ function unpackedBinary(dir, file) {
     .map((e) => path.join(dir, e.name, file)).filter(regular);
   if (found.length === 1) return found[0];
   // in a bin/ folder (GoReleaser's cli/cli: gh_2.6.0_macOS_arm64/bin/gh)
-  const inBin = [path.join(dir, "bin", file), ...fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory())
-    .map((e) => path.join(dir, e.name, "bin", file))].filter(regular);
+  // (or usr/bin: fastfetch-macos-universal/usr/bin/fastfetch)
+  const subs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(dir, e.name));
+  const inBin = [path.join(dir, "bin", file), path.join(dir, "usr", "bin", file), ...subs.map((d) => path.join(d, "bin", file)),
+    ...subs.map((d) => path.join(d, "usr", "bin", file))].filter(regular);
   if (inBin.length === 1) return inBin[0];
   // exactly one file in the archive (named by version or commit): that's the program
   const all = [];

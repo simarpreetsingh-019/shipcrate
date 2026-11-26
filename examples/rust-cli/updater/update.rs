@@ -904,9 +904,12 @@ fn unpacked_binary(dir: &Path, file: &str) -> Option<PathBuf> {
         .map(|e| e.path().join(file)).filter(|p| regular(p)).collect();
     if found.len() == 1 { return found.into_iter().next(); }
     // in a bin/ folder (GoReleaser's cli/cli: gh_2.6.0_macOS_arm64/bin/gh)
-    let in_bin: Vec<PathBuf> = std::iter::once(dir.join("bin").join(file)).chain(fs::read_dir(dir).ok()?.flatten()
-        .filter(|e| fs::symlink_metadata(e.path()).map(|m| m.file_type().is_dir()).unwrap_or(false))
-        .map(|e| e.path().join("bin").join(file))).filter(|p| regular(p)).collect();
+    // (or usr/bin: fastfetch-macos-universal/usr/bin/fastfetch)
+    let subs: Vec<PathBuf> = fs::read_dir(dir).ok()?.flatten()
+        .filter(|e| fs::symlink_metadata(e.path()).map(|m| m.file_type().is_dir()).unwrap_or(false)).map(|e| e.path()).collect();
+    let in_bin: Vec<PathBuf> = [dir.join("bin").join(file), dir.join("usr").join("bin").join(file)].into_iter()
+        .chain(subs.iter().map(|d| d.join("bin").join(file))).chain(subs.iter().map(|d| d.join("usr").join("bin").join(file)))
+        .filter(|p| regular(p)).collect();
     if in_bin.len() == 1 { return in_bin.into_iter().next(); }
     // exactly one file in the archive (named by version or commit, e.g. music-rpc-86b9922-aarch64-apple-darwin)
     let mut all: Vec<PathBuf> = Vec::new();
@@ -1163,6 +1166,9 @@ mod tests {
         fs::create_dir_all(root.join("inbin/gh_2.6.0/bin")).unwrap();
         fs::write(root.join("inbin/gh_2.6.0/bin").join(BINARY), "inbin").unwrap();
         assert!(unpacked_binary(&root.join("inbin"), BINARY).is_some()); // FOLDER/bin/NAME (cli/cli layout)
+        fs::create_dir_all(root.join("usrbin/ff-macos/usr/bin")).unwrap();
+        fs::write(root.join("usrbin/ff-macos/usr/bin").join(BINARY), "usr").unwrap();
+        assert!(unpacked_binary(&root.join("usrbin"), BINARY).is_some()); // FOLDER/usr/bin/NAME (fastfetch layout)
         fs::create_dir_all(root.join("single")).unwrap();
         fs::write(root.join("single").join("music-rpc-86b9922-aarch64-apple-darwin"), "one").unwrap();
         assert!(unpacked_binary(&root.join("single"), BINARY).is_some()); // the only file is the program

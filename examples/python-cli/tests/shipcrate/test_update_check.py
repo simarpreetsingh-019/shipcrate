@@ -184,6 +184,7 @@ class Layouts(unittest.TestCase):
         self.assertIsNone(u._payload("x.tar.xz", tar([(f"a/{b}", b"1"), (f"c/{b}", b"2")]), b), "two candidates: refuse")
         self.assertIsNone(u._payload("x.tar.xz", tar([(f"a/b/{b}", b"deep")]), b), "deeper than one folder: refuse")
         self.assertEqual(u._payload("x.tar.gz", tar([(f"gh_2.6.0/bin/{b}", b"inbin")]), b), b"inbin", "FOLDER/bin/NAME (cli/cli)")
+        self.assertEqual(u._payload("x.tar.gz", tar([(f"ff-macos/usr/bin/{b}", b"usr")]), b), b"usr", "FOLDER/usr/bin/NAME (fastfetch)")
         self.assertIsNone(u._payload("x.tar.xz", tar([(f"../{b}", b"evil")]), b))
         self.assertEqual(u._payload(f"{b}-macos-x86_64", b"\x7fELFraw", b), b"\x7fELFraw", "no archive: the file is the program")
         self.assertEqual(u._payload("x.tar.xz", tar([("music-rpc-86b9922-aarch64-apple-darwin", b"one")]), b), b"one", "the only file in the archive is the program")

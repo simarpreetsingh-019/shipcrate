@@ -223,6 +223,10 @@ printf 'productType = "com.apple.product-type.application";\nSDKROOT = macosx;\n
 sh bin/shipcrate init "$XA" --yes --name Stats --repo o/stats --tap none >/dev/null 2>&1
 grep -q "^TYPE='app'" "$XA/release.conf" && grep -q "^BUNDLE_ID='eu.example.Stats'" "$XA/release.conf" \
   && ok "Xcode Mac app detected as an app, bundle id from the project" || bad "Xcode Mac app: $(grep -E '^(TYPE|BUNDLE_ID)=' "$XA/release.conf" 2>/dev/null | tr '\n' ' ')"
+# notify-test: a pretend newer release on 127.0.0.1 reaches the program, the real cache isn't used
+NT=$(cd examples/node-cli && sh ../../bin/shipcrate notify-test --kind security -- sh -c 'curl -s "$HELLO_NODE_UPDATE_MANIFEST"; echo " cache=$XDG_CACHE_HOME"' 2>&1)
+printf '%s' "$NT" | grep -q '"version":"1.0.1"' && printf '%s' "$NT" | grep -q '"security":true' && printf '%s' "$NT" | grep -q 'cache=.*shipcrate-notify-test' \
+  && ok "notify-test serves a pretend release locally" || bad "notify-test: $NT"
 # A project's own scripts/release.sh (kalfasyan/desto): shipcrate must never run it
 # A hand-released app keeps the file name it ships today (Rectangle2.0.5.zip), read from its last release (gh faked)
 FG="$WORK/fakegh"; mkdir -p "$FG"; printf '#!/bin/sh\ncase "$*" in *tagName*) echo v2.0.5 ;; *assets*) printf "Rectangle2.0.5.dmg\\nRectangle2.0.5.zip\\nRectangle112-111.delta\\n" ;; esac\n' > "$FG/gh"; chmod +x "$FG/gh"

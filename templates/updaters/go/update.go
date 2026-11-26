@@ -575,7 +575,8 @@ func memberOK(name, binary string) bool {
 		}
 	}
 	// (or in a bin/ folder: gh_2.6.0_macOS_arm64/bin/gh)
-	return len(parts) >= 1 && (len(parts) <= 2 || (len(parts) == 3 && parts[1] == "bin")) && (binary == "*" || parts[len(parts)-1] == binary) && !strings.Contains(name, "..")
+	// (or usr/bin: fastfetch-macos-universal/usr/bin/fastfetch)
+	return len(parts) >= 1 && (len(parts) <= 2 || (len(parts) == 3 && parts[1] == "bin") || (len(parts) == 4 && parts[1] == "usr" && parts[2] == "bin")) && (binary == "*" || parts[len(parts)-1] == binary) && !strings.Contains(name, "..")
 }
 
 // Payload: the program's bytes from a .tar.gz, .tar.xz (via tar) or .zip; a file that isn't an archive is the program.

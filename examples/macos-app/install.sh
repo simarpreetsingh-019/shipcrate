@@ -71,7 +71,7 @@ else
     set -- "$TMP"/x/*/"$BINARY"; [ $# = 1 ] && [ -f "$1" ] && [ ! -L "$1" ] && mv "$1" "$TMP/x/$BINARY"
   fi
   if [ ! -f "$TMP/x/$BINARY" ]; then   # in a bin/ folder (GoReleaser's cli/cli: gh_2.6.0_macOS_arm64/bin/gh)
-    set -- "$TMP"/x/bin/"$BINARY" "$TMP"/x/*/bin/"$BINARY"; for c; do [ -f "$c" ] && [ ! -L "$c" ] && { mv "$c" "$TMP/x/$BINARY"; break; }; done
+    set -- "$TMP"/x/bin/"$BINARY" "$TMP"/x/*/bin/"$BINARY" "$TMP"/x/usr/bin/"$BINARY" "$TMP"/x/*/usr/bin/"$BINARY"; for c; do [ -f "$c" ] && [ ! -L "$c" ] && { mv "$c" "$TMP/x/$BINARY"; break; }; done
   fi
   if [ ! -f "$TMP/x/$BINARY" ]; then   # an archive holding exactly one file (named by version or commit): that's the program
     ONE=$(find "$TMP/x" -maxdepth 2 -type f | grep -vE '/(README|LICENSE|CHANGELOG)[^/]*$' || true)

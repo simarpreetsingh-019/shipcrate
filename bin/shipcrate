@@ -29,6 +29,7 @@
 #
 # Other:
 #   shipcrate demo                     60-second offline demo        shipcrate mcp       run the MCP server (stdio)
+#   shipcrate notify-test [--kind update|security|required|yanked|announce] [-- CMD]  see your update notice, nothing released
 #   shipcrate self-update              update shipcrate itself       shipcrate version
 set -eu
 KIT_VERSION=0.6.0
@@ -310,6 +311,7 @@ case "$cmd" in
   sync) sync_project "$@"; exit $? ;;
   workflows) workflows "$@"; exit $? ;;
   audit) exec sh "$KIT/bin/shipcrate-audit.sh" "$@" ;;
+  notify-test) exec sh "$KIT/bin/shipcrate-notify-test.sh" "$@" ;;
   status) status; exit 0 ;;
   doctor) doctor; exit $? ;;
   demo) exec sh "$KIT/examples/demo.sh" ;;

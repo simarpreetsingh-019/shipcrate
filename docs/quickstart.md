@@ -10,6 +10,10 @@
 > **Want to see it first?** After installing, run `shipcrate demo`: a 60-second offline demo of a
 > release, the update notice, upgrade, rollback, yank, and a refused tampered download and forged manifest. Ready-to-copy projects for
 > Rust, Python, Node and a SwiftUI Mac app are in [examples/](https://github.com/simarpreetsingh-019/shipcrate/tree/main/examples).
+>
+> **See your own update notice:** in your project, after setup, run `shipcrate notify-test -- ./target/release/mytool --version`
+> (any command that runs your program). It pretends a newer version exists and shows the line your users will see.
+> Nothing is released and GitHub isn't contacted. `--kind security`, `required`, `yanked` or `announce` shows the others.
 
 ## 1. Install shipcrate
 

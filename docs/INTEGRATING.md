@@ -366,7 +366,7 @@ shipcrate stats --baseline-clear    # back to full totals
 
 The zero point is saved on your machine (`~/.config/shipcrate/stats/`), and GitHub isn't changed. Run `--baseline`
 again after your own testing to move it. Better still, don't count yourself in the first place: test updates
-against a local manifest (`shipcrate demo`, or `<NAME>_UPDATE_MANIFEST=http://127.0.0.1:8000/latest.json`)
+against a local manifest (`shipcrate notify-test`, `shipcrate demo`, or `<NAME>_UPDATE_MANIFEST=http://127.0.0.1:8000/latest.json`)
 instead of GitHub.
 
 Any repository works, even one not set up with shipcrate: `shipcrate stats --repo owner/name`.
