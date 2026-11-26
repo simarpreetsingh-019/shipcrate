@@ -103,7 +103,7 @@ infer_assets() {
     pref != "" && index(tolower($0), pref) != 1 && npref > 0 { next }   # several programs (apify, actor): the one asked for
     { n = $0; l = lc(n)
       os = ""; if (l ~ /(apple-darwin|darwin|macos|[^a-z]mac[^a-z]|osx)/) os = "macos"; else if (l ~ /linux/) os = "linux"; else if (l ~ /(windows|[^a-z]win(64|32)?[^a-z]|pc-windows)/) os = "windows"
-      if (os == "" || l ~ /(i686|i386|armv7|arm-unknown|gnueabi|android)/) next   # (android: bottom, zoxide ship linux-android)
+      if (os == "" || l ~ /(i686|i386|armv7|arm-unknown|gnueabi|android|riscv|powerpc|ppc64|s390x|loongarch|mips|sparc)/) next   # (android: bottom, zoxide ship linux-android)
       score = 0; if (l ~ /(musl|gnullvm|-gnu\.zip|baseline)/) score += 10; score += length(n) / 100
       if (os == "windows" && l !~ /\.(zip|exe)$/) score += 20   # Windows: .zip or .exe over .tar.gz (supabase ships both)
       ar = ""; if (l ~ /(aarch64|arm64)/) ar = "arm64"; else if (l ~ /(x86_64|amd64|x64)/) ar = "x64"

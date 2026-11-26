@@ -366,6 +366,8 @@ r=$(printf 'deno-x86_64-unknown-linux-gnu.sha256sum\ndeno-x86_64-unknown-linux-g
 [ "$r" = "linux-x64 deno-x86_64-unknown-linux-gnu.zip" ] && ok ".sha256sum checksums and .bsdiff patches are skipped (deno)" || bad "deno files: $r"
 r=$(printf 'fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz\nfd-v10.5.2-x86_64-unknown-linux-musl.tar.gz\n' | IA 10.5.2 | tr '\n' ' ')
 [ "$r" = "linux-musl-x64 fd-v{version}-x86_64-unknown-linux-musl.tar.gz linux-x64 fd-v{version}-x86_64-unknown-linux-gnu.tar.gz " ] && ok "musl builds are listed as linux-musl-x64, glibc stays linux-x64 (fd)" || bad "musl: $r"
+r=$(printf 'typst-riscv64gc-unknown-linux-gnu.tar.xz\ntypst-powerpc64le-unknown-linux-gnu.tar.xz\ntypst-x86_64-unknown-linux-musl.tar.xz\n' | IA 0.15.1 | tr '\n' ' ')
+[ "$r" = "linux-musl-x64 typst-x86_64-unknown-linux-musl.tar.xz linux-x64 typst-x86_64-unknown-linux-musl.tar.xz " ] && ok "RISC-V and PowerPC builds are never taken for x64 (typst)" || bad "typst: $r"
 grep -q 'unzip -qo' templates/common/install.sh && grep -q 'ld-musl' templates/common/install.sh && ok "install.sh unzips on Linux and refuses glibc builds on musl" || bad "install.sh: Linux zip or musl check missing"
 r=$(printf 'xleak-aarch64-apple-darwin-update\nxleak-aarch64-apple-darwin.tar.xz\nxleak-installer.sh\n' | IA 0)
 [ "$r" = "macos-arm64 xleak-aarch64-apple-darwin.tar.xz" ] && ok "dist's NAME-update program and installer scripts skipped (xleak)" || bad "update: $r"

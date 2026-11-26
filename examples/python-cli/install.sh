@@ -65,7 +65,8 @@ if [ "$TYPE" = app ]; then
 else
   mkdir -p "$TMP/x"
   case "$ASSET" in
-    *.tar.gz|*.tgz|*.tar.xz) tar -xf "$TMP/$ASSET" -C "$TMP/x" || fail "couldn't unpack." ;;
+    *.tar.gz|*.tgz) tar -xf "$TMP/$ASSET" -C "$TMP/x" || fail "couldn't unpack." ;;
+    *.tar.xz) tar -xf "$TMP/$ASSET" -C "$TMP/x" 2>/dev/null || fail "couldn't unpack the .tar.xz$(command -v xz >/dev/null 2>&1 || echo ': install xz (xz-utils) and try again')." ;;
     *.zip) if command -v unzip >/dev/null 2>&1; then unzip -qo "$TMP/$ASSET" -d "$TMP/x" >/dev/null || fail "couldn't unzip."   # GNU tar can't read zip
            else tar -xf "$TMP/$ASSET" -C "$TMP/x" 2>/dev/null || fail "couldn't unpack the .zip: install unzip and try again."; fi ;;
     *) cp "$TMP/$ASSET" "$TMP/x/$BINARY" ;;                                                       # the program itself, no archive
