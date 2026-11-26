@@ -63,7 +63,9 @@ if [ "$TYPE" = app ]; then
 else
   mkdir -p "$TMP/x"
   case "$ASSET" in
-    *.tar.gz|*.tgz|*.tar.xz|*.zip) tar -xf "$TMP/$ASSET" -C "$TMP/x" || fail "couldn't unpack." ;;   # bsdtar/GNU tar read gz, xz (and zip on macOS)
+    *.tar.gz|*.tgz|*.tar.xz) tar -xf "$TMP/$ASSET" -C "$TMP/x" || fail "couldn't unpack." ;;
+    *.zip) if command -v unzip >/dev/null 2>&1; then unzip -qo "$TMP/$ASSET" -d "$TMP/x" >/dev/null || fail "couldn't unzip."   # GNU tar can't read zip
+           else tar -xf "$TMP/$ASSET" -C "$TMP/x" 2>/dev/null || fail "couldn't unpack the .zip: install unzip and try again."; fi ;;
     *) cp "$TMP/$ASSET" "$TMP/x/$BINARY" ;;                                                       # the program itself, no archive
   esac
   # the program at the top, or one folder down (dist and others pack NAME-TARGET/NAME); exactly one, never a link
@@ -78,6 +80,10 @@ else
     [ "$(printf '%s\n' "$ONE" | grep -c .)" = 1 ] && [ ! -L "$ONE" ] && mv "$ONE" "$TMP/x/$BINARY"
   fi
   [ -f "$TMP/x/$BINARY" ] && [ ! -L "$TMP/x/$BINARY" ] || fail "no $BINARY inside the archive."
+  # Alpine and other musl systems can't run a program built for glibc ("not found" when you run it)
+  if [ "$OS" = linux ] && { ls /lib/ld-musl-* >/dev/null 2>&1; } && head -c 8192 "$TMP/x/$BINARY" | grep -aq 'ld-linux'; then
+    fail "this release's Linux build needs glibc, and this system uses musl (Alpine). Ask $REPO for a musl or static build."
+  fi
   DEST="${INSTALL_DIR:-}"; if [ -z "$DEST" ]; then if [ -w /usr/local/bin ]; then DEST=/usr/local/bin; else DEST="$HOME/.local/bin"; fi; fi
   mkdir -p "$DEST"
   [ -f "$DEST/$BINARY" ] && cp -p "$DEST/$BINARY" "$DEST/.$BINARY.old"   # previous version kept for rollback

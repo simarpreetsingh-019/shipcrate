@@ -325,7 +325,10 @@ async function upgradeAt(exe, current, rollback, p) {
     const archive = path.join(tmp, latest.asset.name);
     if (/\.(tar\.gz|tgz|tar\.xz|zip)$/.test(latest.asset.name)) {
       fs.writeFileSync(archive, data);
-      execFileSync("tar", ["-xf", archive, "-C", tmp]); // bsdtar on macOS/Windows also reads .zip
+      // GNU tar (Linux) can't read .zip: unzip first when it's there; bsdtar on macOS/Windows reads it too
+      let done = false;
+      if (archive.endsWith(".zip")) try { execFileSync("unzip", ["-qo", archive, "-d", tmp], { stdio: "ignore" }); done = true; } catch {}
+      if (!done) execFileSync("tar", ["-xf", archive, "-C", tmp]);
     } else fs.writeFileSync(path.join(tmp, file), data); // the release file is the program itself
     const src = unpackedBinary(tmp, file);
     if (!src) return "Couldn't unpack the release.";

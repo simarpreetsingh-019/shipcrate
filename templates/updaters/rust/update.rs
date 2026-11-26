@@ -952,7 +952,9 @@ pub fn upgrade_at(exe: &Path, current: &str, rollback: bool, p: &Policy) -> Resu
         }
         let is_archive = [".tar.gz", ".tgz", ".tar.xz", ".zip"].iter().any(|e| asset.name.ends_with(e));
         let ok = if is_archive {
-            Command::new("tar").args(["-xf", &a, "-C"]).arg(&tmp).status().map(|s| s.success()).unwrap_or(false)
+            // GNU tar (Linux) can't read .zip: unzip first when it's there, then the system tar (bsdtar reads zip)
+            (asset.name.ends_with(".zip") && Command::new("unzip").args(["-qo", &a, "-d"]).arg(&tmp).stdout(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false))
+                || Command::new("tar").args(["-xf", &a, "-C"]).arg(&tmp).status().map(|s| s.success()).unwrap_or(false)
         } else {
             fs::rename(&archive, tmp.join(&file)).is_ok() // the release file is the program itself
         };

@@ -98,7 +98,7 @@ infer_assets() {
   _np=$( [ -n "$_p" ] && printf '%s\n' "$_in" | tr 'A-Z' 'a-z' | grep -cE "^$(printf '%s' "$_p" | sed 's/[.]/\\./g')[-_.]" || true); _np=${_np:-0}
   printf '%s\n' "$_in" | awk -v ver="$1" -v pref="$( [ "$_np" -gt 0 ] && printf '%s' "$_p")" -v npref="$_np" '
     function lc(s) { return tolower(s) }
-    /\.(sha256|sha512|sig|pem|asc|minisig|b3|b2|md5|sha1|sigstore\.json|intoto\.jsonl|json|txt|deb|rpm|dmg|msi|pkg|whl|apk|appimage|AppImage|nupkg|sbom|spdx\.json)$/ { next }
+    /\.(sha256|sha512|sha256sum|sha512sum|sha256sums|bsdiff|xdelta|delta|patch|sig|pem|asc|minisig|b3|b2|md5|sha1|sigstore\.json|intoto\.jsonl|json|txt|deb|rpm|dmg|msi|pkg|whl|apk|appimage|AppImage|nupkg|sbom|spdx\.json)$/ { next }
     /-update(\.exe)?$|-installer\.(sh|ps1)$/ { next }   # the dist updater program and installer scripts (xleak-…-update)
     pref != "" && index(tolower($0), pref) != 1 && npref > 0 { next }   # several programs (apify, actor): the one asked for
     { n = $0; l = lc(n)

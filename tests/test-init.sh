@@ -362,6 +362,9 @@ r=$(printf 'bottom_aarch64-linux-android.tar.gz\nbottom_aarch64-unknown-linux-gn
 [ "$r" = "linux-arm64 bottom_aarch64-unknown-linux-gnu.tar.gz" ] && ok "Android builds aren't Linux (bottom)" || bad "android: $r"
 r=$(printf 'w-2.8.0-x86_64-unknown-linux-gnu.deb.b3\nw-2.8.0-x86_64-unknown-linux-gnu.tar.xz.b3\nw-2.8.0-x86_64-unknown-linux-gnu.tar.xz\n' | IA 2.8.0)
 [ "$r" = "linux-x64 w-{version}-x86_64-unknown-linux-gnu.tar.xz" ] && ok "BLAKE3 .b3 files are checksums (watchexec)" || bad "b3: $r"
+r=$(printf 'deno-x86_64-unknown-linux-gnu.sha256sum\ndeno-x86_64-unknown-linux-gnu.from-2.9.7.bsdiff\ndeno-x86_64-unknown-linux-gnu.zip\n' | IA 2.9.8)
+[ "$r" = "linux-x64 deno-x86_64-unknown-linux-gnu.zip" ] && ok ".sha256sum checksums and .bsdiff patches are skipped (deno)" || bad "deno files: $r"
+grep -q 'unzip -qo' templates/common/install.sh && grep -q 'ld-musl' templates/common/install.sh && ok "install.sh unzips on Linux and refuses glibc builds on musl" || bad "install.sh: Linux zip or musl check missing"
 r=$(printf 'xleak-aarch64-apple-darwin-update\nxleak-aarch64-apple-darwin.tar.xz\nxleak-installer.sh\n' | IA 0)
 [ "$r" = "macos-arm64 xleak-aarch64-apple-darwin.tar.xz" ] && ok "dist's NAME-update program and installer scripts skipped (xleak)" || bad "update: $r"
 r=$(printf 'actor-1.0.0-darwin-arm64\napify-1.0.0-darwin-arm64\n' | IA 1.0.0 apify)
