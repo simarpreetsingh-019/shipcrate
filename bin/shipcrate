@@ -394,7 +394,7 @@ fi
 ask NAME "Product name" "${META_NAME:-$(basename "$TARGET")}"
 # an Xcode project that builds a macOS application is an app (Stats); a Swift package or anything else is a cli
 GUESS_TYPE=cli; PBX=$(ls "$TARGET"/*.xcodeproj/project.pbxproj 2>/dev/null | head -1)
-if [ -n "$PBX" ] && grep -q 'com.apple.product-type.application"*;' "$PBX" && grep -q 'SDKROOT = macosx' "$PBX" \
+if [ -n "$PBX" ] && grep -q 'com.apple.product-type.application"*;' "$PBX" && { grep -q 'SDKROOT = macosx' "$PBX" || ! grep -qE 'SDKROOT = (iphoneos|appletvos|watchos|xros)' "$PBX"; } \
    && ! grep -qs '\.executable(' "$TARGET/Package.swift"; then GUESS_TYPE=app; fi   # SwiftFormat: a package program + a companion app
 ask TYPE "Type: app (macOS .app) or cli" "$GUESS_TYPE"
 case "$TYPE" in app|cli) ;; *) die "--type must be app or cli" ;; esac
@@ -409,7 +409,7 @@ OWNER=${REPO%%/*}
 ask TAP "Homebrew tap repository (owner/homebrew-name, or none)" "$OWNER/homebrew-$TOKEN"
 [ "$TAP" = none ] || echo "$TAP" | grep -Eq '^[A-Za-z0-9_.-]+/homebrew-[A-Za-z0-9_.-]+$' || die "--tap must look like owner/homebrew-name, or none"
 ask DESC "One-line description" "${META_DESC:-$NAME}"
-GB_ID=$( [ -n "${PBX:-}" ] && grep -oE 'PRODUCT_BUNDLE_IDENTIFIER = "?[A-Za-z0-9.-]+"?;' "$PBX" | sed -E 's/.*= "?([^";]+)"?;/\1/' | grep -v '\.[Tt]ests\?$\|[Ww]idget\|[Hh]elper\|[Ee]xtension' | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2 || true)
+GB_ID=$( [ -n "${PBX:-}" ] && { cat "$PBX"; find "$TARGET" -name '*.xcconfig' -not -path '*/.git/*' -maxdepth 4 -exec cat {} + 2>/dev/null; } | grep -oE 'PRODUCT_BUNDLE_IDENTIFIER *= *"?[A-Za-z0-9.-]+"?;?' | sed -E 's/.*= *"?([^";]+)"?;?/\1/' | grep -iv 'test\|widget\|helper\|extension' | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2 || true)
 if [ "$TYPE" = app ] && [ -n "$GB_ID" ]; then ask BUNDLE "Bundle identifier" "$GB_ID"; fi
 if [ "$TYPE" = app ]; then ask BUNDLE "Bundle identifier" "com.$(printf '%s' "$OWNER" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-').$TOKEN"; fi
 

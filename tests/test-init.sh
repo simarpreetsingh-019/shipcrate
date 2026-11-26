@@ -223,6 +223,13 @@ printf 'productType = "com.apple.product-type.application";\nSDKROOT = macosx;\n
 sh bin/shipcrate init "$XA" --yes --name Stats --repo o/stats --tap none >/dev/null 2>&1
 grep -q "^TYPE='app'" "$XA/release.conf" && grep -q "^BUNDLE_ID='eu.example.Stats'" "$XA/release.conf" \
   && ok "Xcode Mac app detected as an app, bundle id from the project" || bad "Xcode Mac app: $(grep -E '^(TYPE|BUNDLE_ID)=' "$XA/release.conf" 2>/dev/null | tr '\n' ' ')"
+# alt-tab-macos: no SDKROOT in the project, the bundle id lives in an .xcconfig and the project only names its tests
+XB="$WORK/xcode-app2"; mkdir -p "$XB/AltTab.xcodeproj" "$XB/config"
+printf 'productType = "com.apple.product-type.application";\nPRODUCT_BUNDLE_IDENTIFIER = "com.example.alttab.unit-tests";\n' > "$XB/AltTab.xcodeproj/project.pbxproj"
+printf 'PRODUCT_BUNDLE_IDENTIFIER = com.example.alttab\n' > "$XB/config/base.xcconfig"
+sh bin/shipcrate init "$XB" --yes --name AltTab --repo o/alttab --tap none >/dev/null 2>&1
+grep -q "^TYPE='app'" "$XB/release.conf" && grep -q "^BUNDLE_ID='com.example.alttab'" "$XB/release.conf" \
+  && ok "Xcode app without SDKROOT, bundle id from .xcconfig (not its tests)" || bad "alt-tab-like app: $(grep -E '^(TYPE|BUNDLE_ID)=' "$XB/release.conf" 2>/dev/null | tr '\n' ' ')"
 # A Gradle project (pinterest/ktlint): its own build, not a Rust guess
 KG="$WORK/gradle"; mkdir -p "$KG"; echo 'plugins { kotlin("jvm") }' > "$KG/build.gradle.kts"
 sh bin/shipcrate init "$KG" --yes --name kg --type cli --repo o/kg --tap none >/dev/null 2>&1
