@@ -592,7 +592,7 @@ if [ $ADOPT_OK = 1 ]; then   # apps too: Stats builds and publishes its .dmg wit
       if [ -n "$INFERRED" ]; then
           [ -n "${REGISTRY_GUESS:-}" ] && ADOPT_NOTE=$(printf '%s' "$ADOPT_NOTE" | sed 's/Installs come from your package registry: latest.json carries update notices only (ASSET=none). //')
           TARGETS=$(printf '%s\n' "$INFERRED" | awk '{print $1}' | tr '\n' ' ' | sed 's/ $//')
-          ASSET=$(printf '%s\n' "$INFERRED" | head -1 | awk '{print $2}')
+          ASSET=$( { printf '%s\n' "$INFERRED" | grep -v '^linux-musl-'; printf '%s\n' "$INFERRED"; } | head -1 | awk '{print $2}')   # musl only when nothing else
           FILES_TAG=$LT
           ADOPT_NOTE="${ADOPT_NOTE}File names read from your release $LT: $TARGETS. "
       fi
