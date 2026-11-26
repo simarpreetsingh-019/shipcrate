@@ -224,6 +224,11 @@ sh bin/shipcrate init "$XA" --yes --name Stats --repo o/stats --tap none >/dev/n
 grep -q "^TYPE='app'" "$XA/release.conf" && grep -q "^BUNDLE_ID='eu.example.Stats'" "$XA/release.conf" \
   && ok "Xcode Mac app detected as an app, bundle id from the project" || bad "Xcode Mac app: $(grep -E '^(TYPE|BUNDLE_ID)=' "$XA/release.conf" 2>/dev/null | tr '\n' ' ')"
 # A project's own scripts/release.sh (kalfasyan/desto): shipcrate must never run it
+# A hand-released app keeps the file name it ships today (Rectangle2.0.5.zip), read from its last release (gh faked)
+FG="$WORK/fakegh"; mkdir -p "$FG"; printf '#!/bin/sh\ncase "$*" in *tagName*) echo v2.0.5 ;; *assets*) printf "Rectangle2.0.5.dmg\\nRectangle2.0.5.zip\\nRectangle112-111.delta\\n" ;; esac\n' > "$FG/gh"; chmod +x "$FG/gh"
+XR="$WORK/xcode-rect"; mkdir -p "$XR"; cp -R "$XA/Stats.xcodeproj" "$XR/Rectangle.xcodeproj"; git -C "$XR" init -q
+PATH="$FG:$PATH" sh bin/shipcrate init "$XR" --yes --name Rectangle --repo o/rect --tap none >/dev/null 2>&1
+grep -q "^ASSET='Rectangle{version}.zip'" "$XR/release.conf" && ok "hand-released app keeps its own file name (Rectangle{version}.zip)" || bad "app file name: $(grep '^ASSET=' "$XR/release.conf" 2>/dev/null)"
 XS="$WORK/xcode-pkg"; mkdir -p "$XS/T.xcodeproj"; cp "$XA/Stats.xcodeproj/project.pbxproj" "$XS/T.xcodeproj/"
 printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "t", products: [.executable(name: "t", targets: ["T"])], targets: [.executableTarget(name: "T")])\n' > "$XS/Package.swift"
 sh bin/shipcrate init "$XS" --yes --name t --repo o/t --tap none >/dev/null 2>&1
