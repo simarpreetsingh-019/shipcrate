@@ -39,7 +39,7 @@ if [ -n "$ROLLOUT_DAYS" ] && [ "$ROLLOUT" = 100 ]; then ROLLOUT=0; fi
 export ROLLOUT_DAYS
 TAG="${TAG_PREFIX-v}$V"   # this project's tag style: v1.2.0, 16.0.1 (ripgrep), srgn-v0.14.4
 if [ $SET_MIN = 1 ]; then
-  printf '%s' "$MIN_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "✗ --min-version takes a version like 1.4.0"; exit 2; }
+  printf '%s' "$MIN_VERSION" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$' || { echo "✗ --min-version takes a version like 1.4.0"; exit 2; }
   ! ver_gt "$MIN_VERSION" "$V" || { echo "✗ --min-version $MIN_VERSION is newer than $V"; exit 2; }
 fi
 export MIN_VERSION="${MIN_VERSION:-}"
@@ -67,7 +67,7 @@ if [ $DRY = 0 ]; then
 fi
 
 say "→ Guardrails"
-echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || die "version must look like 1.2.3 or 1.2.3-beta.1"
+echo "$V" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$' || die "version must look like 1.2.3, 1.2.3-beta.1 or (calendar) 26.11"
 command -v gh >/dev/null || guard "install the GitHub CLI (brew install gh / winget install GitHub.cli) and run gh auth login"
 timed 20 gh auth status >/dev/null 2>&1 || guard "gh isn't signed in (or didn't answer in 20 s): run gh auth status"
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "tag $TAG already exists"

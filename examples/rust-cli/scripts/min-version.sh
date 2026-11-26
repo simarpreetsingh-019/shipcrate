@@ -27,7 +27,7 @@ if [ $SHOW = 1 ]; then
 fi
 [ $CLEAR = 1 ] || [ -n "$NEW" ] || { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 if [ $CLEAR = 0 ]; then
-  printf '%s' "$NEW" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || die "not a version: $NEW (like 1.4.0)"
+  printf '%s' "$NEW" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$' || die "not a version: $NEW (like 1.4.0)"
 fi
 VAL=""; [ $CLEAR = 1 ] || VAL="\"$NEW\""
 if [ -n "$FILE" ]; then manifest_set "$FILE" min_version "$VAL"; echo "✓ $FILE: min_version ${NEW:-cleared}"; exit 0; fi

@@ -23,7 +23,7 @@ BASE="https://github.com/$REPO/releases/download/$TG"
   case "${ROLLOUT_DAYS:-}" in ""|0) ;; *[!0-9]*) echo "ROLLOUT_DAYS must be a number" >&2; exit 2 ;; *) printf '  "rollout_days": %s,\n' "$ROLLOUT_DAYS" ;; esac
   MV="${MIN_VERSION:-}"; MV="${MV#v}"
   if [ -n "$MV" ]; then
-    printf '%s' "$MV" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "MIN_VERSION isn't a version: $MV" >&2; exit 2; }
+    printf '%s' "$MV" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$' || { echo "MIN_VERSION isn't a version: $MV" >&2; exit 2; }
     ! ver_gt "$MV" "$V" || { echo "MIN_VERSION $MV is newer than this release $V" >&2; exit 2; }
     printf '  "min_version": "%s",\n' "$MV"
   fi

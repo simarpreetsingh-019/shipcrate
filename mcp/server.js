@@ -37,7 +37,7 @@ function dirArg(d) {
 function needConf(dir) {
   if (!fs.existsSync(path.join(dir, "release.conf"))) throw new Error(`${dir} has no release.conf: run shipcrate_init first`);
 }
-const VERSION_RE = /^v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+const VERSION_RE = /^v?\d+\.\d+(\.\d+)?(-[0-9A-Za-z.-]+)?$/;
 const text = (t, isError = false) => ({ content: [{ type: "text", text: t || "(no output)" }], isError });
 
 const DOCS = { quickstart: "docs/quickstart.md", integrating: "docs/INTEGRATING.md", platforms: "docs/PLATFORMS.md",

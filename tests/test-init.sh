@@ -266,6 +266,12 @@ sh bin/shipcrate init "$CV" --yes --type cli --lang rust --repo o/cv --tap none 
 CVW="$(date -u +%Y).$(date -u +%m | sed 's/^0//').0"
 ( cd "$CV" && [ "$(sh scripts/changelog.sh --version 2>/dev/null)" = "$CVW" ] ) \
   && ok "calendar versions: the next is this month's ($CVW), not 2002.0.0" || bad "calver next=$(cd "$CV" && sh scripts/changelog.sh --version 2>&1 | tail -1), wanted $CVW"
+# Two-digit-year calendar versions (helix: 25.07, 25.07.1): this month as YY.MM, never 26.0.0
+HX="$WORK/calver-yy"; mkdir -p "$HX"; printf '[package]\nname = "hx"\nversion = "1.0.0"\n' > "$HX/Cargo.toml"
+YY=$(date -u +%y); ( cd "$HX" && git init -q && for t in $((YY-1)).07 $((YY-1)).07.1; do git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: $t" && git tag "$t"; sleep 1; done && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "feat!: big" )
+sh bin/shipcrate init "$HX" --yes --type cli --lang rust --repo o/hx --tap none >/dev/null 2>&1
+HXW="$YY.$(date -u +%m)"
+( cd "$HX" && [ "$(sh scripts/changelog.sh --version 2>/dev/null)" = "$HXW" ] ) && ok "two-digit calendar versions (helix): next is $HXW" || bad "helix-like next=$(cd "$HX" && sh scripts/changelog.sh --version 2>&1 | tail -1), wanted $HXW"
 # Tags without any prefix (blacknon/hwatch: 0.4.2)
 NP="$WORK/noprefix"; mkdir -p "$NP"; printf '[package]\nname = "np"\nversion = "0.4.2"\n' > "$NP/Cargo.toml"
 ( cd "$NP" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: a" && git tag 0.4.2 && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: b" )

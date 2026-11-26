@@ -41,7 +41,9 @@ manifest_meta() {
 write_version() {
   done_any=1
   if [ -f Cargo.toml ]; then
-    awk -v v="$1" '/^\[/ { in_s = ($0 == "[package]") } in_s && !d && /^version[ ]*=/ { print "version = \"" v "\""; d = 1; next } { print }' Cargo.toml > Cargo.toml.new && mv Cargo.toml.new Cargo.toml
+    # Cargo and npm need three parts without leading zeros: calendar 26.07 → 26.7.0, 25.07.1 → 25.7.1 (as helix does)
+    sv=$(printf '%s' "$1" | awk -F'[.-]' '{ n = split($0, x, "-"); split(x[1], p, "."); out = (p[1]+0) "." (p[2]+0) "." ((p[3] == "" ? 0 : p[3]) + 0); if (n > 1) out = out "-" substr($0, length(x[1]) + 2); print out }')
+    awk -v v="$sv" '/^\[/ { in_s = ($0 == "[package]") } in_s && !d && /^version[ ]*=/ { print "version = \"" v "\""; d = 1; next } { print }' Cargo.toml > Cargo.toml.new && mv Cargo.toml.new Cargo.toml
     command -v cargo >/dev/null 2>&1 && [ -f Cargo.lock ] && cargo update -w -q 2>/dev/null || true; done_any=0
   fi
   if [ -f pyproject.toml ]; then
@@ -209,7 +211,7 @@ gh() {
 #   release_tags [stable]   this project's release tags, newest first (stable: no pre-releases)
 release_tags() {
   tp="${TAG_PREFIX-v}"; tre=$(printf '%s' "$tp" | sed 's/[.[\*^$/]/\\&/g')
-  git tag -l "${tp}[0-9]*" --sort=-v:refname 2>/dev/null | grep -E "^${tre}[0-9]+\.[0-9]+\.[0-9]+$([ "${1:-}" = stable ] || echo '(-[0-9A-Za-z.-]+)?')\$" || true
+  git tag -l "${tp}[0-9]*" --sort=-v:refname 2>/dev/null | grep -E "^${tre}[0-9]+\.[0-9]+(\.[0-9]+)?$([ "${1:-}" = stable ] || echo '(-[0-9A-Za-z.-]+)?')\$" || true
 }
 tag_version() { printf '%s' "${1#"${TAG_PREFIX-v}"}"; }   # srgn-v0.14.4 → 0.14.4
 
