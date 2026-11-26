@@ -392,6 +392,9 @@ if [ -f "$TARGET/package.json" ] && grep -q '"private"[[:space:]]*:[[:space:]]*t
   META_NAME=${GUESS_REPO#*/}; META_NAME=${META_NAME:-$(basename "$TARGET")}; META_DESC=""
 fi
 ask NAME "Product name" "${META_NAME:-$(basename "$TARGET")}"
+# The name lands in shell, YAML, Rust/Swift/Go/JS source and Markdown: letters, digits, space . _ + - only.
+# (A Cargo.toml or package.json name like x'$(…)' would otherwise run code each time release.conf is read.)
+printf '%s' "$NAME" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}$' || die "the product name may use letters, digits, spaces and . _ + - only (got: $(printf '%s' "$NAME" | tr -cd '[:print:]' | cut -c1-40)); pass --name"
 # an Xcode project that builds a macOS application is an app (Stats); a Swift package or anything else is a cli
 GUESS_TYPE=cli; PBX=$(ls "$TARGET"/*.xcodeproj/project.pbxproj 2>/dev/null | head -1)
 if [ -n "$PBX" ] && grep -q 'com.apple.product-type.application"*;' "$PBX" && { grep -q 'SDKROOT = macosx' "$PBX" || ! grep -qE 'SDKROOT = (iphoneos|appletvos|watchos|xros)' "$PBX"; } \
@@ -563,6 +566,7 @@ if [ $ADOPT_OK = 1 ]; then   # apps too: Stats builds and publishes its .dmg wit
         fi
         [ -n "$FB" ] && [ "$FB" != "$BINARY" ] && { ADOPT_NOTE="${ADOPT_NOTE}Program name from your release files: $FB. "; BINARY=$FB; }
         INFERRED=$(printf '%s\n' "$NAMES" | infer_assets "$LV" "$BINARY" || true)
+        INFERRED=$(printf '%s\n' "$INFERRED" | grep -E '^[A-Za-z0-9_-]+ [A-Za-z0-9._+{}-]+$' || true)   # file names from GitHub: safe characters only
         # Swift tools name their macOS build after the program alone (swiftformat.zip, portable_swiftlint.zip): one
         # universal program for both Mac chips
         if [ "$KLANG" = swift ] && ! printf '%s\n' "$INFERRED" | grep -q '^macos-'; then
@@ -628,11 +632,14 @@ if [ "$TYPE" = app ] && [ "$RELEASE_BY" = shipcrate ] && [ -z "$FORCE_BY" ] && [
     fi
   fi
 fi
-put() { printf 's|{{%s}}|%s|g\n' "$1" "$(printf '%s' "$2" | sed 's/[\\|&]/\\&/g')" >> "$SED"; }
+# Every value goes inside '…' in release.conf and install.sh: a quote or a line break would end the string and run the rest.
+put() { case "$2" in *"'"*|*"
+"*) die "refusing to write $1: it contains a quote or a line break ($(printf '%s' "$2" | tr -cd '[:print:]' | cut -c1-60))" ;; esac
+  printf 's|{{%s}}|%s|g\n' "$1" "$(printf '%s' "$2" | sed 's/[\\|&]/\\&/g')" >> "$SED"; }
 put PRODUCT "$NAME"; put TOKEN "$TOKEN"; put TYPE "$TYPE"; put LANG "$KLANG"; put REPO "$REPO"; put OWNER "$OWNER"
 put TAP_REPO "$TAP"; put TAP_FILE "$TAP_FILE"; put BINARY "$BINARY"; put BUNDLE_ID "${BUNDLE:-none}"; put ASSET "$ASSET"
 put BUILD_CMD "$BUILD_CMD"; put ARTIFACT "$ARTIFACT"; put VERSION_CMD "$VERSION_CMD"; put BUILD_WHERE "$BUILD_WHERE"
-put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d '"')"; put MODULE "$MODULE"; put NPM_PACKAGE "$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && { manifest_meta package 2>/dev/null || npm_wrapper "$BINARY" || echo "$TOKEN"; })"
+put RUNNER "$RUNNER"; put CLASS "$CLASS"; put ENV "$ENVP"; put DESCRIPTION "$(printf '%s' "$DESC" | tr -d "\"'" | tr '\n' ' ')"; put MODULE "$MODULE"; put NPM_PACKAGE "$(cd "$TARGET" && . "$KIT/templates/common/scripts/lib.sh" && { manifest_meta package 2>/dev/null || npm_wrapper "$BINARY" || echo "$TOKEN"; })"
 # tag prefix: what the project's own release tags look like (srgn-v0.14.4 → "srgn-v"); "v" by default
 # (the newest 5 tags vote, so a style change wins; calendar versions count: helix's 25.07, 25.07.1 after v0.6.0)
 TAG_PREFIX=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '[0-9]+\.[0-9]+(\.[0-9]+)?([-+][0-9A-Za-z.-]*)?$' | head -5 \

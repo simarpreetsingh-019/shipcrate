@@ -338,6 +338,11 @@ final class Updater: ObservableObject {
                 guard Bundle(url: newApp)?.bundleIdentifier == Self.bundleID,
                       Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", newApp.path]) == 0
                 else { return self.fail("downloaded app failed verification") }
+                // Signed by the same developer as the running app (a valid signature from anyone else isn't enough).
+                // An unsigned or ad-hoc build has no team, so there's nothing to compare: the SHA-256 check above still holds.
+                if let mine = Self.teamID(Bundle.main.bundleURL), Self.teamID(newApp) != mine {
+                    return self.fail("downloaded app is signed by a different developer")
+                }
 
                 // Swap after we quit, then relaunch. Paths are passed as arguments, never interpolated into the script.
                 let script = """
@@ -358,6 +363,16 @@ final class Updater: ObservableObject {
     }
 
     @discardableResult
+    /// The signing team of an app (nil when unsigned or ad-hoc signed).
+    static func teamID(_ app: URL) -> String? {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let d = info as? [String: Any] else { return nil }
+        return d[kSecCodeInfoTeamIdentifier as String] as? String
+    }
+
     static func run(_ tool: String, _ args: [String]) -> Int32 {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)

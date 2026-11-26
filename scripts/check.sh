@@ -28,6 +28,7 @@ command -v node >/dev/null && step "MCP server (handshake, tools, dry runs, refu
 command -v node >/dev/null && step "shipcrate ui (token, local host, confirm, checked arguments)" node --test ui/server.test.js
 step "llms.txt and agent files mention the rules" 'grep -q "Ask the user before" llms.txt && grep -q "star" skills/shipcrate/SKILL.md && grep -q "star" AGENTS.md'
 [ "$MODE" = "--quick" ] || step "init: every type and language" sh tests/test-init.sh
+[ "$MODE" = "--quick" ] || step "security: hostile names, manifests and archives" sh tests/test-security.sh
 if [ "$MODE" != "--quick" ] && command -v npm >/dev/null && command -v cargo >/dev/null; then
   step "updater packages build and work (npm, PyPI, crate)" sh tools/build-packages.sh
 fi
