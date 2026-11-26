@@ -49,9 +49,15 @@ SECTION=$(printf '%s\n' "$OUT" | tail -n +2)
 MAJ=${BASE%%.*}; REST=${BASE#*.}; MIN=${REST%%.*}; PAT=${REST#*.}; PAT=${PAT%%[-+]*}
 if [ "$LEVEL" = 3 ] && [ "$MAJ" = 0 ]; then LEVEL=2; fi        # before 1.0, breaking changes bump the minor
 case "$LEVEL" in 3) NEXT="$((MAJ+1)).0.0" ;; 2) NEXT="$MAJ.$((MIN+1)).0" ;; *) NEXT="$MAJ.$MIN.$((PAT+1))" ;; esac
+# Calendar versions (mise: 2026.11.14 = the 14th release of November 2026): next in this month, or YEAR.MONTH.0
+case "$MAJ.$MIN" in 20[0-9][0-9].[1-9]|20[0-9][0-9].0[1-9]|20[0-9][0-9].1[0-2])
+  Y=$(date -u +%Y); M=$(date -u +%m); case "$MIN" in 0*) ;; *) M=${M#0} ;; esac
+  if [ "$MAJ" = "$Y" ] && [ "${MIN#0}" = "${M#0}" ]; then NEXT="$MAJ.$MIN.$((PAT+1))"; else NEXT="$Y.$M.0"; fi
+  CALVER=1 ;;
+esac
 # Betas already name the next version (1.10.0-beta.2 after 1.9.0): the stable release is that version, not 1.9.1.
 PRE=$(release_tags | while read -r t; do tag_version "$t"; echo; done | grep -E '^[0-9]+\.[0-9]+\.[0-9]+-' | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+)-.*/\1/' | sort -u -t. -k1,1n -k2,2n -k3,3n | tail -1 || true)
-if [ -n "$PRE" ] && ver_gt "$PRE" "$BASE" && ver_gt "$PRE" "$NEXT"; then NEXT="$PRE"; fi
+if [ -z "${CALVER:-}" ] && [ -n "$PRE" ] && ver_gt "$PRE" "$BASE" && ver_gt "$PRE" "$NEXT"; then NEXT="$PRE"; fi
 # No release yet: start from the version the project already declares (first release of makereel 0.7.0 is 0.7.0).
 if [ -z "$LAST" ] && DECL=$(declared_version) && ver_gt "$DECL" "$NEXT"; then NEXT="${DECL%%-*}"; fi
 DATE=$(date -u +%Y-%m-%d)

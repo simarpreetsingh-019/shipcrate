@@ -259,6 +259,13 @@ sh bin/shipcrate init "$OR" --yes --name orr --type cli --lang python --repo o/o
 [ ! -e "$OR/scripts/shipcrate-shipcrate-release.sh" ] && grep -q 'OWN-RELEASE-RAN' "$OR/scripts/release.sh" \
   && ok "a second init (as sync does) keeps the same layout" || bad "second init changed the clash layout"
 ( cd "$OR" && sh "$K/bin/shipcrate" plan 1.0.0 2>&1 | grep -q "isn't shipcrate's\|your project's own script" ) && bad "plan still refuses with shipcrate's copy beside theirs" || ok "plan runs shipcrate's copy (scripts/shipcrate-release.sh)"
+# Calendar versions (jdx/mise: 2026.11.14): an old month moves to this month's .0, even after a breaking change
+CV="$WORK/calver-month"; mkdir -p "$CV"; printf '[package]\nname = "cv"\nversion = "2001.3.4"\n' > "$CV/Cargo.toml"
+( cd "$CV" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: a" && git tag v2001.3.4 && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "feat!: b" )
+sh bin/shipcrate init "$CV" --yes --type cli --lang rust --repo o/cv --tap none >/dev/null
+CVW="$(date -u +%Y).$(date -u +%m | sed 's/^0//').0"
+( cd "$CV" && [ "$(sh scripts/changelog.sh --version 2>/dev/null)" = "$CVW" ] ) \
+  && ok "calendar versions: the next is this month's ($CVW), not 2002.0.0" || bad "calver next=$(cd "$CV" && sh scripts/changelog.sh --version 2>&1 | tail -1), wanted $CVW"
 # Tags without any prefix (blacknon/hwatch: 0.4.2)
 NP="$WORK/noprefix"; mkdir -p "$NP"; printf '[package]\nname = "np"\nversion = "0.4.2"\n' > "$NP/Cargo.toml"
 ( cd "$NP" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: a" && git tag 0.4.2 && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: b" )
