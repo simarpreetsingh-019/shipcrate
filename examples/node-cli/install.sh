@@ -72,7 +72,8 @@ else
   case "$ASSET" in
     *.tar.gz|*.tgz) tar -xf "$TMP/$ASSET" -C "$TMP/x" || fail "couldn't unpack." ;;
     *.tar.xz) tar -xf "$TMP/$ASSET" -C "$TMP/x" 2>/dev/null || fail "couldn't unpack the .tar.xz$(command -v xz >/dev/null 2>&1 || echo ': install xz (xz-utils) and try again')." ;;
-    *.gz) gzip -dc "$TMP/$ASSET" > "$TMP/x/$BINARY" || fail "couldn't unpack the .gz." ;;   # one gzipped program (tree-sitter)
+    *.gz) gzip -dc "$TMP/$ASSET" > "$TMP/x/$BINARY" || fail "couldn't unpack the .gz." ;;   # one compressed program (tree-sitter)
+    *.bz2) { bzip2 -dc "$TMP/$ASSET" 2>/dev/null || python3 -c 'import bz2,sys; sys.stdout.buffer.write(bz2.open(sys.argv[1]).read())' "$TMP/$ASSET" 2>/dev/null; } > "$TMP/x/$BINARY" || fail "couldn't unpack the .bz2$(command -v bzip2 >/dev/null 2>&1 || echo ': install bzip2 and try again')." ;;   # (restic)
     *.pkg) [ "$OS" = macos ] || fail "$ASSET is a macOS package."
            pkgutil --expand-full "$TMP/$ASSET" "$TMP/x/pkg" >/dev/null || fail "couldn't open the .pkg." ;;   # no admin rights, nothing run
     *.zip) if command -v unzip >/dev/null 2>&1; then unzip -qo "$TMP/$ASSET" -d "$TMP/x" >/dev/null || fail "couldn't unzip."   # GNU tar can't read zip
@@ -81,6 +82,7 @@ else
   esac
   # the program at the top, or one folder down (dist and others pack NAME-TARGET/NAME); exactly one, never a link
   if [ ! -f "$TMP/x/$BINARY" ]; then
+    [ -d "$TMP/x/$BINARY" ] && mv "$TMP/x/$BINARY" "$TMP/x/$BINARY.d"   # a folder named like the program (age/age)
     set -- "$TMP"/x/*/"$BINARY"; [ $# = 1 ] && [ -f "$1" ] && [ ! -L "$1" ] && mv "$1" "$TMP/x/$BINARY"
   fi
   if [ ! -f "$TMP/x/$BINARY" ]; then   # in a bin/ folder (GoReleaser's cli/cli: gh_2.6.0_macOS_arm64/bin/gh)

@@ -19,6 +19,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/bzip2"
 	"compress/gzip"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -659,6 +660,8 @@ func Payload(assetName string, data []byte, binary string) ([]byte, error) {
 				}
 			}
 		}
+	case strings.HasSuffix(assetName, ".bz2"): // one compressed program (restic_0.20.0_darwin_arm64.bz2)
+		return io.ReadAll(bzip2.NewReader(bytes.NewReader(data)))
 	case strings.HasSuffix(assetName, ".gz"): // one gzipped program (tree-sitter-macos-arm64.gz)
 		g, err := gzip.NewReader(bytes.NewReader(data))
 		if err != nil {

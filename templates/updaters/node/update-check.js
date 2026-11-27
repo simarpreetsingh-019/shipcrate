@@ -334,8 +334,10 @@ async function upgradeAt(exe, current, rollback, p) {
       let done = false;
       if (archive.endsWith(".zip")) try { execFileSync("unzip", ["-qo", archive, "-d", tmp], { stdio: "ignore" }); done = true; } catch {}
       if (!done) execFileSync("tar", ["-xf", archive, "-C", tmp]);
-    } else if (latest.asset.name.endsWith(".gz")) { // one gzipped program (tree-sitter-macos-arm64.gz)
+    } else if (latest.asset.name.endsWith(".gz")) { // one compressed program (tree-sitter-macos-arm64.gz)
       fs.writeFileSync(path.join(tmp, file), require("node:zlib").gunzipSync(data));
+    } else if (latest.asset.name.endsWith(".bz2")) { // (restic_0.20.0_darwin_arm64.bz2): no bzip2 in Node itself
+      fs.writeFileSync(path.join(tmp, file), execFileSync("bzip2", ["-dc"], { input: data, maxBuffer: 1 << 30 }));
     } else fs.writeFileSync(path.join(tmp, file), data); // the release file is the program itself
     const src = unpackedBinary(root, file);
     if (!src) return "Couldn't unpack the release.";

@@ -72,6 +72,13 @@ sh bin/shipcrate init "$GZ" --yes --type cli --lang rust --repo o/gz --tap none 
 sed -i.bak "s/^ASSET=.*/ASSET='gz-{target}.gz'/" "$GZ/release.conf" && rm -f "$GZ/release.conf.bak"
 ( cd "$GZ" && git init -q && sh tests/shipcrate/test-scripts.sh > "$WORK/gzout" 2>&1 ) && ok "one gzipped program (tree-sitter .gz): installed unpacked, tests pass" || bad "gz asset: $(tail -3 "$WORK/gzout")"
 
+# One bzip2-compressed program per platform (restic_0.20.0_darwin_arm64.bz2)
+BZ="$WORK/bz"; mkdir -p "$BZ"; printf '[package]\nname = "bz"\nversion = "1.0.0"\n' > "$BZ/Cargo.toml"
+sh bin/shipcrate init "$BZ" --yes --type cli --lang rust --repo o/bz --tap none >/dev/null 2>&1
+sed -i.bak "s/^ASSET=.*/ASSET='bz_{target}.bz2'/" "$BZ/release.conf" && rm -f "$BZ/release.conf.bak"
+( cd "$BZ" && git init -q && sh tests/shipcrate/test-scripts.sh > "$WORK/bzout" 2>&1 ) && ok "one bzip2 program (restic .bz2): installed unpacked, tests pass" || bad "bz2 asset: $(tail -3 "$WORK/bzout")"
+grep -q 'mv "$TMP/x/$BINARY" "$TMP/x/$BINARY.d"' templates/common/install.sh && ok "install.sh: a folder named like the program (age/age) is looked inside" || bad "install.sh: age/age folder case missing"
+
 # A Go library whose program lives in cmd/ (mvdan/sh: cmd/shfmt): build that, named after it
 GL="$WORK/golib"; mkdir -p "$GL/cmd/fmtx"; printf 'module example.com/gl\n\ngo 1.21\n' > "$GL/go.mod"; printf 'package gl\n' > "$GL/gl.go"; printf 'package main\n\nfunc main() {}\n' > "$GL/cmd/fmtx/main.go"
 sh bin/shipcrate init "$GL" --yes --name gl --type cli --lang go --repo o/gl --tap none >/dev/null 2>&1
@@ -392,6 +399,8 @@ r=$(printf 'deno-x86_64-unknown-linux-gnu.sha256sum\ndeno-x86_64-unknown-linux-g
 [ "$r" = "linux-x64 deno-x86_64-unknown-linux-gnu.zip" ] && ok ".sha256sum checksums and .bsdiff patches are skipped (deno)" || bad "deno files: $r"
 r=$(printf 'fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz\nfd-v10.5.2-x86_64-unknown-linux-musl.tar.gz\n' | IA 10.5.2 | tr '\n' ' ')
 [ "$r" = "linux-musl-x64 fd-v{version}-x86_64-unknown-linux-musl.tar.gz linux-x64 fd-v{version}-x86_64-unknown-linux-gnu.tar.gz " ] && ok "musl builds are listed as linux-musl-x64, glibc stays linux-x64 (fd)" || bad "musl: $r"
+r=$(printf 'croc-web_v11.6.7_Linux-amd64.tar.gz\ncroc_v11.6.7_Linux-32bit.tar.gz\ncroc_v11.6.7_Linux-64bit.tar.gz\ncroc_v11.6.7_Linux-ARM.tar.gz\ncroc_v11.6.7_Windows-32bit.zip\ncroc_v11.6.7_Windows-64bit.zip\n' | IA 11.6.7 croc | tr '\n' ' ')
+[ "$r" = "linux-x64 croc_v{version}_Linux-64bit.tar.gz windows-x64 croc_v{version}_Windows-64bit.zip " ] && ok "64bit is x64, 32bit and ARM are skipped, croc-web isn't croc (croc)" || bad "croc: $r"
 r=$(printf 'typst-riscv64gc-unknown-linux-gnu.tar.xz\ntypst-powerpc64le-unknown-linux-gnu.tar.xz\ntypst-x86_64-unknown-linux-musl.tar.xz\n' | IA 0.15.1 | tr '\n' ' ')
 [ "$r" = "linux-musl-x64 typst-x86_64-unknown-linux-musl.tar.xz linux-x64 typst-x86_64-unknown-linux-musl.tar.xz " ] && ok "RISC-V and PowerPC builds are never taken for x64 (typst)" || bad "typst: $r"
 r=$(printf 'hugo_0.170.1_darwin-universal.pkg\nhugo_0.170.1_linux-amd64.tar.gz\nhugo_0.170.1_linux-amd64.pkg\n' | IA 0.170.1 | tr '\n' ' ')

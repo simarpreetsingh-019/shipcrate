@@ -971,10 +971,11 @@ pub fn upgrade_at(exe: &Path, current: &str, rollback: bool, p: &Policy) -> Resu
             // GNU tar (Linux) can't read .zip: unzip first when it's there, then the system tar (bsdtar reads zip)
             (asset.name.ends_with(".zip") && Command::new("unzip").args(["-qo", &a, "-d"]).arg(&tmp).stdout(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false))
                 || Command::new("tar").args(["-xf", &a, "-C"]).arg(&tmp).status().map(|s| s.success()).unwrap_or(false)
-        } else if asset.name.ends_with(".gz") {
-            // one gzipped program (tree-sitter-macos-arm64.gz)
+        } else if asset.name.ends_with(".gz") || asset.name.ends_with(".bz2") {
+            // one compressed program (tree-sitter-macos-arm64.gz, restic_0.20.0_darwin_arm64.bz2)
+            let tool = if asset.name.ends_with(".bz2") { "bzip2" } else { "gzip" };
             fs::File::create(tmp.join(&file)).ok()
-                .and_then(|out| Command::new("gzip").args(["-dc", &a]).stdout(out).status().ok())
+                .and_then(|out| Command::new(tool).args(["-dc", &a]).stdout(out).status().ok())
                 .map(|s| s.success()).unwrap_or(false)
         } else {
             fs::rename(&archive, tmp.join(&file)).is_ok() // the release file is the program itself

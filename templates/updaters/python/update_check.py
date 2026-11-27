@@ -472,8 +472,11 @@ def _payload(asset_name, data, binary):
             c = Path(d) / "x" / "Payload" / binary
             return c.read_bytes() if c.is_file() and not c.is_symlink() else None
     if asset_name.endswith(".gz") and not asset_name.endswith(".tar.gz"):
-        import gzip   # one gzipped program (tree-sitter-macos-arm64.gz)
+        import gzip   # one compressed program (tree-sitter-macos-arm64.gz)
         return gzip.decompress(data)
+    if asset_name.endswith(".bz2") and not asset_name.endswith(".tar.bz2"):
+        import bz2    # (restic_0.20.0_darwin_arm64.bz2)
+        return bz2.decompress(data)
     if not asset_name.endswith((".tar.gz", ".tgz", ".tar.xz", ".zip")):
         return data
     if asset_name.endswith(".zip"):
