@@ -63,16 +63,7 @@ set_project_version() { if [ "${VERSION_CMD:-auto}" = auto ]; then write_version
 manifest_binary() {
   # several programs (uv: uv and uv-dev; swc: swc and dbg-swc; workspace packages): the one named after the product ($1)
   if [ -n "${1:-}" ]; then
-    # per crate: its [[bin]] names, or its package name when it has none (ripgrep's package is ripgrep, its program rg)
-    for f in Cargo.toml crates/*/Cargo.toml */Cargo.toml; do [ -f "$f" ] || continue
-      awk '/^\[\[bin\]\]/{b=1;next} /^\[package\]/{p=1;b=0;next} /^\[/{b=0;p=0}
-           b && /^name *=/{n=$0; gsub(/^name *= *"|".*$/,"",n); bins=bins n "\n"}
-           p && /^name *=/ && pk=="" {pk=$0; gsub(/^name *= *"|".*$/,"",pk)}
-           b && /^path *=/ && /"src\/main\.rs"/ {claimed=1}
-           END {if (bins != "") printf "%s", bins; if (pk != "" && (bins == "" || (main && !claimed))) print pk}' main="$([ -f "$(dirname "$f")/src/main.rs" ] && echo 1)" "$f"
-      # Cargo's automatic programs: src/bin/NAME.rs (uv: crates/uv/src/bin/uv.rs)
-      for b in "$(dirname "$f")"/src/bin/*.rs; do [ -f "$b" ] && basename "$b" .rs; done
-    done | grep -qxF "$1" && { echo "$1"; return 0; }
+    cargo_programs | grep -qxF "$1" && { echo "$1"; return 0; }
     for f in $(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' 2>/dev/null); do
       grep -q '"bin"' "$f" && grep -qE "\"$1\"[[:space:]]*:" "$f" && { echo "$1"; return 0; }
     done
@@ -90,6 +81,24 @@ manifest_binary() {
   return 1
 }
 
+# Every Cargo program: per crate its [[bin]] names, Cargo's automatic src/bin/NAME.rs (uv: crates/uv/src/bin/uv.rs),
+# and the package name when the crate declares no programs or src/main.rs is one no [[bin]] claims
+# (ripgrep's package is ripgrep, its program rg; bottom's program is btm; zellij has src/main.rs and zellij-terminal)
+cargo_programs() {
+  for f in Cargo.toml crates/*/Cargo.toml */Cargo.toml; do [ -f "$f" ] || continue
+    awk '/^\[\[bin\]\]/{b=1;next} /^\[package\]/{p=1;b=0;next} /^\[/{b=0;p=0}
+         b && /^name *=/{n=$0; gsub(/^name *= *"|".*$/,"",n); bins=bins n "\n"}
+         p && /^name *=/ && pk=="" {pk=$0; gsub(/^name *= *"|".*$/,"",pk)}
+         b && /^path *=/ && /"src\/main\.rs"/ {claimed=1}
+         END {if (bins != "") printf "%s", bins; if (pk != "" && (bins == "" || (main && !claimed))) print pk}' main="$([ -f "$(dirname "$f")/src/main.rs" ] && echo 1)" "$f"
+    for b in "$(dirname "$f")"/src/bin/*.rs; do [ -f "$b" ] && basename "$b" .rs; done
+  done
+}
+
+# Release files that are never a program to install: checksums, signatures, patches, packages for other installers,
+# the dist updater program and installer scripts (xleak-…-update). Also used by bin/shipcrate.
+NOT_DOWNLOAD='\\.(sha256|sha512|sha256sum|sha512sum|sha256sums|bsdiff|xdelta|delta|patch|sig|pem|asc|minisig|b3|b2|md5|sha1|sigstore\\.json|intoto\\.jsonl|json|txt|deb|rpm|dmg|msi|whl|apk|appimage|AppImage|nupkg|sbom|spdx\\.json)$|-update(\\.exe)?$|-installer\\.(sh|ps1)$'
+
 # infer_assets VERSION < file names: one "target name" line per platform found in a release's files, with the version
 # replaced by {version}. Reads names like dust-v1.2.7-aarch64-apple-darwin.tar.gz, whiskers-x86_64-pc-windows-msvc.exe
 # or undatum-macos-arm64; skips checksums, signatures, packages (.deb .rpm .dmg .msi .pkg .whl), source archives and
@@ -98,10 +107,9 @@ infer_assets() {
   # (optional $2: the program's name; when some platform files start with it, only those count; sad.spec alone doesn't)
   _in=$(cat); _p=$(printf '%s' "${2:-}" | tr 'A-Z' 'a-z')
   _np=$( [ -n "$_p" ] && printf '%s\n' "$_in" | tr 'A-Z' 'a-z' | grep -E '(darwin|macos|apple|linux|windows|win64|osx)' | grep -cE "^$(printf '%s' "$_p" | sed 's/[.]/\\./g')[-_.]" || true); _np=${_np:-0}
-  printf '%s\n' "$_in" | awk -v ver="$1" -v pref="$( [ "$_np" -gt 0 ] && printf '%s' "$_p")" -v npref="$_np" '
+  printf '%s\n' "$_in" | awk -v skip="$NOT_DOWNLOAD" -v ver="$1" -v pref="$( [ "$_np" -gt 0 ] && printf '%s' "$_p")" -v npref="$_np" '
     function lc(s) { return tolower(s) }
-    /\.(sha256|sha512|sha256sum|sha512sum|sha256sums|bsdiff|xdelta|delta|patch|sig|pem|asc|minisig|b3|b2|md5|sha1|sigstore\.json|intoto\.jsonl|json|txt|deb|rpm|dmg|msi|whl|apk|appimage|AppImage|nupkg|sbom|spdx\.json)$/ { next }
-    /-update(\.exe)?$|-installer\.(sh|ps1)$/ { next }   # the dist updater program and installer scripts (xleak-…-update)
+    $0 ~ skip { next }
     pref != "" && index(tolower($0), pref) != 1 && npref > 0 { next }   # several programs (apify, actor): the one asked for
     { n = $0; l = lc(n)
       os = ""; if (l ~ /(apple-darwin|darwin|macos|[^a-z]mac[^a-z]|osx)/) os = "macos"; else if (l ~ /linux/) os = "linux"; else if (l ~ /(windows|[^a-z]win(64|32)?[^a-z]|pc-windows)/) os = "windows"
@@ -132,16 +140,7 @@ npm_wrapper() {
 
 # Every program name the project declares (Cargo [[bin]], src/bin, package names; package.json bin keys; pyproject scripts)
 manifest_binaries() {
-  for f in Cargo.toml crates/*/Cargo.toml */Cargo.toml; do [ -f "$f" ] || continue
-    # (the package name counts when the crate declares no programs, or when src/main.rs is a program no [[bin]] claims:
-    #  bottom's program is btm, tmux-sessionizer's [[bin]] tms is src/main.rs, zellij has src/main.rs and zellij-terminal)
-    awk '/^\[\[bin\]\]/{b=1;next} /^\[package\]/{p=1;b=0;next} /^\[/{b=0;p=0}
-         b && /^name *=/{n=$0; gsub(/^name *= *"|".*$/,"",n); bins=bins n "\n"}
-         p && /^name *=/ && pk=="" {pk=$0; gsub(/^name *= *"|".*$/,"",pk)}
-         b && /^path *=/ && /"src\/main\.rs"/ {claimed=1}
-           END {if (bins != "") printf "%s", bins; if (pk != "" && (bins == "" || (main && !claimed))) print pk}' main="$([ -f "$(dirname "$f")/src/main.rs" ] && echo 1)" "$f"
-    for b in "$(dirname "$f")"/src/bin/*.rs; do [ -f "$b" ] && basename "$b" .rs; done
-  done
+  cargo_programs
   for f in $(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' 2>/dev/null); do
     awk '/"bin"[[:space:]]*:[[:space:]]*\{/{o=1;next} o && /\}/{exit} o && /"/{sub(/^[[:space:]]*"/,""); sub(/".*/,""); print}' "$f"
   done

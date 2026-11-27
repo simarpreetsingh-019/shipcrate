@@ -558,7 +558,7 @@ if [ $ADOPT_OK = 1 ]; then   # apps too: Stats builds and publishes its .dmg wit
         # (the name already chosen wins when files carry it: atuin ships atuin-… and atuin-server-…)
         FB=$( (echo "$BINARY"; cd "$TARGET" && manifest_binaries | sort -u | awk '{print length, $0}' | sort -rn | cut -d' ' -f2-) | while read -r c; do
                [ -n "$c" ] && printf '%s\n' "$NAMES" | tr 'A-Z' 'a-z' | grep -E '(darwin|macos|apple|linux|windows|win64|osx)' \
-                 | grep -vE '\.(deb|rpm|sha256|sha512|b3|b2|md5|sha1|sha256sum|sha512sum|sha256sums|bsdiff|xdelta|delta|patch|sig|asc|pem|json|txt|msi|pkg|dmg|whl|apk)$|-installer\.(sh|ps1)$|-update(\.exe)?$' | grep -qE "^$(printf '%s' "$c" | tr 'A-Z' 'a-z' | sed 's/[.]/\\./g')[-_.]" && { echo "$c"; break; }; done || true)
+                 | grep -vE "$(printf '%s' "$NOT_DOWNLOAD" | sed 's/\\\\/\\/g')" | grep -qE "^$(printf '%s' "$c" | tr 'A-Z' 'a-z' | sed 's/[.]/\\./g')[-_.]" && { echo "$c"; break; }; done || true)
         # Go has no manifest list: when GoReleaser didn't name the program, the name every file starts with (supabase_…)
         if [ -z "$FB" ] && [ "$KLANG" = go ] && [ -z "${GB:-}" ]; then
           FB=$(printf '%s\n' "$NAMES" | grep -E '\.(tar\.gz|zip|tgz|tar\.xz)$' | sed -E 's/[-_].*//' | sort -u)
