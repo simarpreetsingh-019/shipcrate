@@ -66,6 +66,17 @@ printf '#!/bin/sh\ntouch "%s/RAN"\nmkdir -p "$HOME/.local/bin" && touch "$HOME/.
 [ ! -e "$WORK/RAN" ] && [ ! -e "$HOME/.local/bin/hz-overwritten" ] && ok "a project's own install.sh is never run by the tests" || bad "the tests ran the project's own install.sh!"
 rm -f "$HOME/.local/bin/hz-overwritten"
 
+# One gzipped program per platform (tree-sitter-macos-arm64.gz): install.sh unpacks it, the shipped tests pass
+GZ="$WORK/gz"; mkdir -p "$GZ"; printf '[package]\nname = "gz"\nversion = "1.0.0"\n' > "$GZ/Cargo.toml"
+sh bin/shipcrate init "$GZ" --yes --type cli --lang rust --repo o/gz --tap none >/dev/null 2>&1
+sed -i.bak "s/^ASSET=.*/ASSET='gz-{target}.gz'/" "$GZ/release.conf" && rm -f "$GZ/release.conf.bak"
+( cd "$GZ" && git init -q && sh tests/shipcrate/test-scripts.sh > "$WORK/gzout" 2>&1 ) && ok "one gzipped program (tree-sitter .gz): installed unpacked, tests pass" || bad "gz asset: $(tail -3 "$WORK/gzout")"
+
+# A Go library whose program lives in cmd/ (mvdan/sh: cmd/shfmt): build that, named after it
+GL="$WORK/golib"; mkdir -p "$GL/cmd/fmtx"; printf 'module example.com/gl\n\ngo 1.21\n' > "$GL/go.mod"; printf 'package gl\n' > "$GL/gl.go"; printf 'package main\n\nfunc main() {}\n' > "$GL/cmd/fmtx/main.go"
+sh bin/shipcrate init "$GL" --yes --name gl --type cli --lang go --repo o/gl --tap none >/dev/null 2>&1
+grep -q "^BINARY='fmtx'" "$GL/release.conf" && grep -q '^BUILD_CMD=.*-o build/fmtx ./cmd/fmtx' "$GL/release.conf" && ok "Go library with its program in cmd/ (shfmt): builds ./cmd/NAME" || bad "go cmd/: $(grep -E '^(BINARY|BUILD_CMD)=' "$GL/release.conf")"
+
 # The daily Stats workflow exists only while STATS_SNAPSHOTS is on (a do-nothing cron still uses Actions minutes).
 SN="$WORK/stats"; mkdir -p "$SN"; sh bin/shipcrate init "$SN" --yes --name sn --type cli --lang python --repo e/sn >/dev/null
 [ ! -e "$SN/.github/workflows/stats.yml" ] && ok "no Stats workflow while snapshots are off" || bad "init wrote stats.yml with snapshots off"
@@ -386,6 +397,7 @@ r=$(printf 'typst-riscv64gc-unknown-linux-gnu.tar.xz\ntypst-powerpc64le-unknown-
 r=$(printf 'hugo_0.170.1_darwin-universal.pkg\nhugo_0.170.1_linux-amd64.tar.gz\nhugo_0.170.1_linux-amd64.pkg\n' | IA 0.170.1 | tr '\n' ' ')
 [ "$r" = "linux-x64 hugo_{version}_linux-amd64.tar.gz macos-arm64 hugo_{version}_darwin-universal.pkg macos-x64 hugo_{version}_darwin-universal.pkg " ] && ok "a Mac .pkg is used when it's the only Mac download (hugo)" || bad "hugo: $r"
 grep -q 'pick macos-x64' templates/common/install.sh && grep -q 'install-rosetta' templates/common/install.sh && ok "Apple silicon falls back to an Intel-only build, and says when Rosetta is missing (mcfly)" || bad "install.sh: no Intel fallback on Apple silicon"
+grep -q '\*linux-gnu\*) true' templates/common/install.sh && ok "install.sh on musl also refuses a build named linux-gnu (navi's compressed program hides its glibc marker)" || bad "install.sh: linux-gnu name check missing"
 grep -q 'unzip -qo' templates/common/install.sh && grep -q 'ld-musl' templates/common/install.sh && ok "install.sh unzips on Linux and refuses glibc builds on musl" || bad "install.sh: Linux zip or musl check missing"
 r=$(printf 'xleak-aarch64-apple-darwin-update\nxleak-aarch64-apple-darwin.tar.xz\nxleak-installer.sh\n' | IA 0)
 [ "$r" = "macos-arm64 xleak-aarch64-apple-darwin.tar.xz" ] && ok "dist's NAME-update program and installer scripts skipped (xleak)" || bad "update: $r"

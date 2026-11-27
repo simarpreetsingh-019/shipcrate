@@ -443,7 +443,21 @@ else
             BUILD_CMD="make"; ARTIFACT="$BINARY"; VERSION_CMD=':' ;;   # any language: your build, no shipcrate updater
     go)     D_TARGETS="macos-arm64 macos-x64 linux-x64 linux-arm64 windows-x64"; ASSET="$TOKEN-{target}.tar.gz"; RUNNER=ubuntu-latest
             BUILD_CMD="go build -trimpath -ldflags \"-s -w -X main.version=\$V\" -o build/$BINARY ."; ARTIFACT="build/$BINARY"
-            VERSION_CMD=':' ;;   # Go: the version comes from the tag at build time (-ldflags -X main.version)
+            VERSION_CMD=':'   # Go: the version comes from the tag at build time (-ldflags -X main.version)
+            # no program at the top (mvdan/sh is a library; its programs are cmd/shfmt and cmd/gosh): build the one in cmd/
+            # that the release files are named after, else the one named like the product, else the only one
+            if ! grep -qs '^package main' "$TARGET"/*.go; then
+              CMDS=$(for m in "$TARGET"/cmd/*/main.go; do [ -f "$m" ] && grep -q '^package main' "$m" && basename "$(dirname "$m")"; done | grep -E '^[A-Za-z0-9._-]+$' || true)
+              . "$T/common/scripts/lib.sh"; GC=""; [ -n "$CMDS" ] && [ -n "${REPO:-}" ] && command -v gh >/dev/null 2>&1 && RN=$(timed 30 command gh release view --repo "$REPO" --json assets -q '.assets[].name' 2>/dev/null | tr 'A-Z' 'a-z') \
+                && GC=$(printf '%s\n' "$CMDS" | while read -r c; do printf '%s\n' "$RN" | grep -qE "^$(printf '%s' "$c" | tr 'A-Z' 'a-z' | sed 's/[.]/\\./g')[-_.]" && { echo "$c"; break; }; done || true)
+              [ -n "$GC" ] || GC=$(printf '%s\n' "$CMDS" | grep -xF "$BINARY" || true)
+              [ -n "$GC" ] || { [ "$(printf '%s\n' "$CMDS" | grep -c .)" = 1 ] && GC=$CMDS; }
+              if [ -n "$GC" ]; then
+                [ "$GC" != "$BINARY" ] && ADOPT_NOTE="${ADOPT_NOTE:-}Program: cmd/$GC. "
+                BINARY=$GC; BUILD_CMD="go build -trimpath -ldflags \"-s -w -X main.version=\$V\" -o build/$BINARY ./cmd/$BINARY"; ARTIFACT="build/$BINARY"
+              fi
+            fi
+            ;;
     node)   D_TARGETS="any"; ASSET="$TOKEN.tar.gz"; RUNNER=ubuntu-latest
             BUILD_CMD="npm ci --silent && npm run build --if-present --silent"; ARTIFACT="dist/$BINARY"
             VERSION_CMD='npm version "$V" --no-git-tag-version --allow-same-version' ;;

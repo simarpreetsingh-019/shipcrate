@@ -334,6 +334,8 @@ async function upgradeAt(exe, current, rollback, p) {
       let done = false;
       if (archive.endsWith(".zip")) try { execFileSync("unzip", ["-qo", archive, "-d", tmp], { stdio: "ignore" }); done = true; } catch {}
       if (!done) execFileSync("tar", ["-xf", archive, "-C", tmp]);
+    } else if (latest.asset.name.endsWith(".gz")) { // one gzipped program (tree-sitter-macos-arm64.gz)
+      fs.writeFileSync(path.join(tmp, file), require("node:zlib").gunzipSync(data));
     } else fs.writeFileSync(path.join(tmp, file), data); // the release file is the program itself
     const src = unpackedBinary(root, file);
     if (!src) return "Couldn't unpack the release.";

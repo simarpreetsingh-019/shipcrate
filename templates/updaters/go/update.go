@@ -659,6 +659,13 @@ func Payload(assetName string, data []byte, binary string) ([]byte, error) {
 				}
 			}
 		}
+	case strings.HasSuffix(assetName, ".gz"): // one gzipped program (tree-sitter-macos-arm64.gz)
+		g, err := gzip.NewReader(bytes.NewReader(data))
+		if err != nil {
+			return nil, err
+		}
+		defer g.Close()
+		return io.ReadAll(g)
 	default:
 		return data, nil // the release file is the program itself
 	}

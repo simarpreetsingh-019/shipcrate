@@ -72,6 +72,7 @@ else
   case "$ASSET" in
     *.tar.gz|*.tgz) tar -xf "$TMP/$ASSET" -C "$TMP/x" || fail "couldn't unpack." ;;
     *.tar.xz) tar -xf "$TMP/$ASSET" -C "$TMP/x" 2>/dev/null || fail "couldn't unpack the .tar.xz$(command -v xz >/dev/null 2>&1 || echo ': install xz (xz-utils) and try again')." ;;
+    *.gz) gzip -dc "$TMP/$ASSET" > "$TMP/x/$BINARY" || fail "couldn't unpack the .gz." ;;   # one gzipped program (tree-sitter)
     *.pkg) [ "$OS" = macos ] || fail "$ASSET is a macOS package."
            pkgutil --expand-full "$TMP/$ASSET" "$TMP/x/pkg" >/dev/null || fail "couldn't open the .pkg." ;;   # no admin rights, nothing run
     *.zip) if command -v unzip >/dev/null 2>&1; then unzip -qo "$TMP/$ASSET" -d "$TMP/x" >/dev/null || fail "couldn't unzip."   # GNU tar can't read zip
@@ -94,8 +95,9 @@ else
     [ "$(printf '%s\n' "$ONE" | grep -c .)" = 1 ] && [ ! -L "$ONE" ] && mv "$ONE" "$TMP/x/$BINARY"
   fi
   [ -f "$TMP/x/$BINARY" ] && [ ! -L "$TMP/x/$BINARY" ] || fail "no $BINARY inside the archive."
-  # Alpine and other musl systems can't run a program built for glibc ("not found" when you run it)
-  if [ -n "$MUSL" ] && head -c 8192 "$TMP/x/$BINARY" | grep -aq 'ld-linux'; then
+  # Alpine and other musl systems can't run a program built for glibc ("not found" when you run it); a compressed
+  # (UPX) program hides that, so its file name counts too (navi-…-aarch64-unknown-linux-gnu.tar.gz)
+  if [ -n "$MUSL" ] && { head -c 8192 "$TMP/x/$BINARY" | grep -aq 'ld-linux' || case "$ASSET" in *linux-gnu*) true ;; *) false ;; esac; }; then
     fail "this release's Linux build needs glibc, and this system uses musl (Alpine). Ask $REPO for a musl or static build."
   fi
   DEST="${INSTALL_DIR:-}"; if [ -z "$DEST" ]; then if [ -w /usr/local/bin ]; then DEST=/usr/local/bin; else DEST="$HOME/.local/bin"; fi; fi

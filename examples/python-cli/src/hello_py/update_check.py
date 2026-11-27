@@ -471,6 +471,9 @@ def _payload(asset_name, data, binary):
                 return None
             c = Path(d) / "x" / "Payload" / binary
             return c.read_bytes() if c.is_file() and not c.is_symlink() else None
+    if asset_name.endswith(".gz") and not asset_name.endswith(".tar.gz"):
+        import gzip   # one gzipped program (tree-sitter-macos-arm64.gz)
+        return gzip.decompress(data)
     if not asset_name.endswith((".tar.gz", ".tgz", ".tar.xz", ".zip")):
         return data
     if asset_name.endswith(".zip"):
