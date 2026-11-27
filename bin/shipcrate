@@ -662,6 +662,13 @@ TAG_PREFIX=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | grep -E '
   | sed -E 's/[0-9]+\.[0-9]+(\.[0-9]+)?([-+][0-9A-Za-z.-]*)?$//' | sort | uniq -c | sort -rn | awk 'NR==1 {print $2}')
 # no version tags yet → "v"; tags without any prefix (hwatch: 0.4.2) → ""
 if ! git -C "$TARGET" tag -l 2>/dev/null | grep -qE '[0-9]+\.[0-9]+\.[0-9]+'; then TAG_PREFIX=v; fi
+# single-number releases with a letter prefix (lf: r41, r42), and no dotted versions: that prefix
+NT=$(git -C "$TARGET" tag -l --sort=-creatordate 2>/dev/null | head -5)
+if [ -n "$NT" ] && ! git -C "$TARGET" tag -l 2>/dev/null | grep -qE '[0-9]+\.[0-9]+' \
+   && [ "$(printf '%s\n' "$NT" | grep -cE '^[A-Za-z]+[0-9]+$')" = "$(printf '%s\n' "$NT" | grep -c .)" ] \
+   && [ "$(printf '%s\n' "$NT" | sed -E 's/[0-9]+$//' | sort -u | grep -c .)" = 1 ]; then
+  TAG_PREFIX=$(printf '%s\n' "$NT" | head -1 | sed -E 's/[0-9]+$//')
+fi
 case "$TAG_PREFIX" in *[!A-Za-z0-9._/-]*) TAG_PREFIX=v ;; esac
 # Release tag families: more than one (githits: v0.41.0 and mcp-v0.41.0) means several products share this repo.
 # (families must alternate among the newest tags: a project that once changed its tag style, 1.0.4 → v2.0.0 like

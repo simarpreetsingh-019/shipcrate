@@ -73,6 +73,8 @@ if [ -n "${Y:-}" ] && [ -z "${DAYVER:-}" ]; then
   elif [ -n "$BARE" ]; then NEXT="$Y.$M"; else NEXT="$Y.$M.0"; fi
   CALVER=1
 fi
+# Single-number releases (lf: r42 → r43): the next number, whatever the change
+case "$BASE" in *.*) ;; *[!0-9]*) ;; *) NEXT=$((BASE + 1)); CALVER=1 ;; esac
 # Betas already name the next version (1.10.0-beta.2 after 1.9.0): the stable release is that version, not 1.9.1.
 PRE=$(release_tags | while read -r t; do tag_version "$t"; echo; done | grep -E '^[0-9]+\.[0-9]+\.[0-9]+-' | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+)-.*/\1/' | sort -u -t. -k1,1n -k2,2n -k3,3n | tail -1 || true)
 if [ -z "${CALVER:-}" ] && [ -n "$PRE" ] && ver_gt "$PRE" "$BASE" && ver_gt "$PRE" "$NEXT"; then NEXT="$PRE"; fi

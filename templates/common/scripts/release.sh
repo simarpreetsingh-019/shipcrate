@@ -39,7 +39,7 @@ if [ -n "$ROLLOUT_DAYS" ] && [ "$ROLLOUT" = 100 ]; then ROLLOUT=0; fi
 export ROLLOUT_DAYS
 TAG="${TAG_PREFIX-v}$V"   # this project's tag style: v1.2.0, 16.0.1 (ripgrep), srgn-v0.14.4
 if [ $SET_MIN = 1 ]; then
-  printf '%s' "$MIN_VERSION" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$' || { echo "✗ --min-version takes a version like 1.4.0"; exit 2; }
+  printf '%s' "$MIN_VERSION" | grep -Eq '^[0-9]+(\.[0-9]+(\.[0-9]+)?)?(-[0-9A-Za-z.]+)?$' || { echo "✗ --min-version takes a version like 1.4.0"; exit 2; }
   ! ver_gt "$MIN_VERSION" "$V" || { echo "✗ --min-version $MIN_VERSION is newer than $V"; exit 2; }
 fi
 export MIN_VERSION="${MIN_VERSION:-}"
@@ -67,7 +67,7 @@ if [ $DRY = 0 ]; then
 fi
 
 say "→ Guardrails"
-echo "$V" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$' || die "version must look like 1.2.3, 1.2.3-beta.1 or (calendar) 26.11"
+echo "$V" | grep -Eq '^[0-9]+(\.[0-9]+(\.[0-9]+)?)?(-[0-9A-Za-z.-]+)?$' || die "version must look like 1.2.3, 1.2.3-beta.1 or (calendar) 26.11"
 command -v gh >/dev/null || guard "install the GitHub CLI (brew install gh / winget install GitHub.cli) and run gh auth login"
 timed 20 gh auth status >/dev/null 2>&1 || guard "gh isn't signed in (or didn't answer in 20 s): run gh auth status"
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "tag $TAG already exists"
@@ -135,7 +135,7 @@ if [ $PLAN = 1 ]; then
   row Version "$V${LAST:+ (last release $LAST)}${NOTES:+ · extra notes given}"
   if [ $TRUST_CI = 1 ] && [ "${CI:-}" = success ]; then row Gate "skipped: CI passed on $(git rev-parse --short HEAD) (--trust-ci)"
   else row Gate "sh scripts/check.sh --release$([ "${CI:-}" = success ] && echo '  (CI passed: --trust-ci would skip it)')"; fi
-  row "Set ver" "$([ "${VERSION_CMD:-auto}" = : ] && echo "from the tag at build time (nothing to write)" || [ "${VERSION_CMD:-auto}" = auto ] && echo "auto: $V into $(ls Cargo.toml pyproject.toml package.json 2>/dev/null | tr '\n' ' ')" || echo "$VERSION_CMD")"
+  row "Set ver" "$(case "${VERSION_CMD:-auto}" in (:) echo "from the tag at build time (nothing to write)" ;; (auto) echo "auto: $V into $(ls Cargo.toml pyproject.toml package.json 2>/dev/null | tr '\n' ' ')" ;; (*) echo "$VERSION_CMD" ;; esac)"
   [ "$ASSET" = none ] && row Downloads "none on the release (installs come from your package registry): latest.json carries update notices only"
   [ "$ASSET" = none ] || for t in $TARGETS; do a=$(asset_for "$t")
     if [ "$BUILD_WHERE" = local ]; then case "$t" in any|macos|"$(host_target)") w="built here: $BUILD_CMD" ;; *) w="skipped here (not this machine's platform)" ;; esac

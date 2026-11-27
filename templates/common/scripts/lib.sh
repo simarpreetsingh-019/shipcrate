@@ -212,7 +212,8 @@ gh() {
 #   release_tags [stable]   this project's release tags, newest first (stable: no pre-releases)
 release_tags() {
   tp="${TAG_PREFIX-v}"; tre=$(printf '%s' "$tp" | sed 's/[.[\*^$/]/\\&/g')
-  git tag -l "${tp}[0-9]*" --sort=-v:refname 2>/dev/null | grep -E "^${tre}[0-9]+\.[0-9]+(\.[0-9]+)?$([ "${1:-}" = stable ] || echo '(-[0-9A-Za-z.-]+)?')\$" || true
+  case "$tp" in ""|v|*[!A-Za-z]*) one='' ;; *) one='|[0-9]+' ;; esac   # lf: r42 (never v2, which is often a moving major tag)
+  git tag -l "${tp}[0-9]*" --sort=-v:refname 2>/dev/null | grep -E "^${tre}([0-9]+\.[0-9]+(\.[0-9]+)?$one)$([ "${1:-}" = stable ] || echo '(-[0-9A-Za-z.-]+)?')\$" || true
 }
 tag_version() { printf '%s' "${1#"${TAG_PREFIX-v}"}"; }   # srgn-v0.14.4 → 0.14.4
 

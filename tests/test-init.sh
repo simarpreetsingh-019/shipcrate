@@ -299,6 +299,13 @@ YZW="$YY.$(date -u +%m | sed 's/^0//').$(date -u +%d | sed 's/^0//')"
 # Platform-only file names plus a stray file named after the program (sad: aarch64-apple-darwin.zip, sad.spec)
 SD=$(sh -c '. templates/common/scripts/lib.sh; printf "%s\n" aarch64-apple-darwin.zip x86_64-unknown-linux-gnu.zip sad.spec | infer_assets 0.4.33 sad')
 printf '%s\n' "$SD" | grep -q '^macos-arm64 aarch64-apple-darwin.zip$' && ok "platform-only file names (sad) are read, sad.spec doesn't hide them" || bad "sad-like names: $SD"
+# Single-number releases with a letter prefix (gokcehan/lf: r41, r42): TAG_PREFIX r, next is 43
+LF="$WORK/lfnum"; mkdir -p "$LF"; printf 'module example.com/lf\n\ngo 1.21\n' > "$LF/go.mod"; printf 'package main\n\nfunc main() {}\n' > "$LF/main.go"
+( cd "$LF" && git init -q && for t in r40 r41 r42; do git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: $t" && git tag "$t"; sleep 1; done && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "feat: new" ) 2>/dev/null
+sh bin/shipcrate init "$LF" --yes --name lf --type cli --lang go --repo o/lf --tap none >/dev/null 2>&1
+grep -q "^TAG_PREFIX='r'" "$LF/release.conf" && ( cd "$LF" && [ "$(sh scripts/changelog.sh --version 2>/dev/null)" = 43 ] ) \
+  && ok "single-number releases (lf: r42): TAG_PREFIX='r', next is 43" || bad "lf-like: $(grep '^TAG_PREFIX' "$LF/release.conf") next=$(cd "$LF" && sh scripts/changelog.sh --version 2>&1 | tail -1)"
+grep -q 'in (:) echo' templates/common/scripts/release.sh && ok "release plan: Set ver shows one line (Go: from the tag)" || bad "release plan Set ver row"
 # Tags without any prefix (blacknon/hwatch: 0.4.2)
 NP="$WORK/noprefix"; mkdir -p "$NP"; printf '[package]\nname = "np"\nversion = "0.4.2"\n' > "$NP/Cargo.toml"
 ( cd "$NP" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: a" && git tag 0.4.2 && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: b" )
