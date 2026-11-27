@@ -296,6 +296,12 @@ YZ="$WORK/calver-day"; mkdir -p "$YZ"; printf '[package]\nname = "yz"\nversion =
 sh bin/shipcrate init "$YZ" --yes --type cli --lang rust --repo o/yz --tap none >/dev/null 2>&1
 YZW="$YY.$(date -u +%m | sed 's/^0//').$(date -u +%d | sed 's/^0//')"
 ( cd "$YZ" && [ "$(sh scripts/changelog.sh --version 2>/dev/null)" = "$YZW" ] ) && ok "day calendar versions (yazi): next is $YZW" || bad "yazi-like next=$(cd "$YZ" && sh scripts/changelog.sh --version 2>&1 | tail -1), wanted $YZW"
+# Padded four-digit day versions (bat-extras: v2024.06.01, v2024.08.24): today's date, zero-padded
+BX="$WORK/calver-pad"; mkdir -p "$BX"; printf '[package]\nname = "bx"\nversion = "1.0.0"\n' > "$BX/Cargo.toml"
+( cd "$BX" && git init -q && for t in v2024.06.01 v2024.08.24; do git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: $t" && git tag "$t"; sleep 1; done && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m "fix: x" ) 2>/dev/null
+sh bin/shipcrate init "$BX" --yes --type cli --lang rust --repo o/bx --tap none >/dev/null 2>&1
+BXW="$(date -u +%Y.%m.%d)"
+( cd "$BX" && [ "$(sh scripts/changelog.sh --version 2>/dev/null)" = "$BXW" ] ) && ok "padded day versions (bat-extras): next is $BXW" || bad "bat-extras-like next=$(cd "$BX" && sh scripts/changelog.sh --version 2>&1 | tail -1), wanted $BXW"
 # Platform-only file names plus a stray file named after the program (sad: aarch64-apple-darwin.zip, sad.spec)
 SD=$(sh -c '. templates/common/scripts/lib.sh; printf "%s\n" aarch64-apple-darwin.zip x86_64-unknown-linux-gnu.zip sad.spec | infer_assets 0.4.33 sad')
 printf '%s\n' "$SD" | grep -q '^macos-arm64 aarch64-apple-darwin.zip$' && ok "platform-only file names (sad) are read, sad.spec doesn't hide them" || bad "sad-like names: $SD"

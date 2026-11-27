@@ -65,6 +65,12 @@ case "$MAJ.$MIN.$PAT" in
         D=$(date -u +%d); NEXT="$YY.${M#0}.${D#0}"; CALVER=1; DAYVER=1
       fi ;; esac ;;
 esac
+# bat-extras: four-digit year with a zero-padded month and day (2024.08.24, 2024.06.01) → today's date, 2026.11.27.
+# mise never pads (2026.11.14 counts releases), so a padded month or day in a recent tag is what marks a date.
+if [ "${Y:-}" = "$YYYY" ] && [ -z "${DAYVER:-}" ] && printf '%s' "$BASE" | grep -qE '^20[0-9]{2}\.[01][0-9]\.[0-3][0-9]$' &&
+   release_tags | head -10 | while read -r t; do tag_version "$t"; echo; done | grep -qE '^20[0-9]{2}\.(0[1-9]\.[0-3][0-9]|1[0-2]\.0[1-9])$'; then
+  NEXT="$YYYY.$M.$(date -u +%d)"; DAYVER=1
+fi
 if [ -n "${Y:-}" ] && [ -z "${DAYVER:-}" ]; then
   case "$MIN" in 0*) ;; *) M=${M#0} ;; esac
   BARE=""; case "$BASE" in *.*.*) ;; *) BARE=1 ;; esac   # 25.07: this project's first release of a month has no .0
