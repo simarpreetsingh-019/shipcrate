@@ -31,6 +31,11 @@ pick() { grep -E "^ *\"$1\": *\{" "$TMP/latest.json" | head -1; }
 MUSL=""; [ "$OS" = linux ] && ls /lib/ld-musl-* >/dev/null 2>&1 && MUSL=1   # Alpine and other musl systems
 LINE=""; [ -n "$MUSL" ] && LINE=$(pick "linux-musl-$ARCH")
 [ -n "$LINE" ] || LINE=$(pick "$OS-$ARCH"); [ -n "$LINE" ] || LINE=$(pick "$OS"); [ -n "$LINE" ] || LINE=$(pick any)
+# Apple silicon with only an Intel build (mcfly): it runs through Rosetta
+if [ -z "$LINE" ] && [ "$OS-$ARCH" = macos-arm64 ] && LINE=$(pick macos-x64) && [ -n "$LINE" ]; then
+  arch -x86_64 /usr/bin/true 2>/dev/null || fail "release $TAG has only an Intel Mac build, which needs Rosetta: softwareupdate --install-rosetta, then run this again."
+  say "• no Apple silicon build in this release: installing the Intel one, which runs through Rosetta"
+fi
 [ -n "$LINE" ] || fail "release $TAG has no build for $OS-$ARCH."
 field() { printf '%s' "$LINE" | sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p"; }
 ASSET=$(field name); URL=$(field url); EXPECTED=$(field sha256)
