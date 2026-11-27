@@ -302,6 +302,15 @@ BX="$WORK/calver-pad"; mkdir -p "$BX"; printf '[package]\nname = "bx"\nversion =
 sh bin/shipcrate init "$BX" --yes --type cli --lang rust --repo o/bx --tap none >/dev/null 2>&1
 BXW="$(date -u +%Y.%m.%d)"
 ( cd "$BX" && [ "$(sh scripts/changelog.sh --version 2>/dev/null)" = "$BXW" ] ) && ok "padded day versions (bat-extras): next is $BXW" || bad "bat-extras-like next=$(cd "$BX" && sh scripts/changelog.sh --version 2>&1 | tail -1), wanted $BXW"
+# Release files all named after another word (neovim ships nvim-…): that word is the program
+NV="$WORK/neovim"; NB="$WORK/nvim-gh"; mkdir -p "$NV/.github/workflows" "$NB"; printf 'on:\n  push:\n    tags: ["v*"]\njobs:\n  r:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: softprops/action-gh-release@v2\n' > "$NV/.github/workflows/release.yml"; printf 'cmake_minimum_required(VERSION 3.16)\nproject(neovim C)\n' > "$NV/CMakeLists.txt"
+printf '#!/bin/sh\ncase "$*" in\n  "release list"*) echo v0.12.6 ;;\n  "release view"*) printf "nvim-linux-x86_64.tar.gz\\nnvim-macos-arm64.tar.gz\\nnvim-win64.zip\\n" ;;\n  *) exit 1 ;;\nesac\n' > "$NB/gh"; chmod +x "$NB/gh"
+( cd "$NV" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m init && git tag v0.12.6 ) 2>/dev/null
+PATH="$NB:$PATH" sh bin/shipcrate init "$NV" --yes --type cli --repo o/neovim --tap none >/dev/null 2>&1
+grep -q "^BINARY='nvim'" "$NV/release.conf" && ok "program named by its release files (neovim: nvim-…)" || bad "neovim: $(grep '^BINARY' "$NV/release.conf" 2>&1)"
+# a release with no platform files (desto: Python wheels only) still sets up
+printf '#!/bin/sh\ncase "$*" in\n  "release list"*) echo v0.12.6 ;;\n  "release view"*) echo editor.whl ;;\n  *) exit 1 ;;\nesac\n' > "$NB/gh"; rm -f "$NV/release.conf"
+PATH="$NB:$PATH" sh bin/shipcrate init "$NV" --yes --type cli --repo o/neovim --tap none >/dev/null 2>&1 && [ -f "$NV/release.conf" ] && ok "a release with no platform files still sets up (desto)" || bad "no platform files: init failed"
 # Platform-only file names plus a stray file named after the program (sad: aarch64-apple-darwin.zip, sad.spec)
 SD=$(sh -c '. templates/common/scripts/lib.sh; printf "%s\n" aarch64-apple-darwin.zip x86_64-unknown-linux-gnu.zip sad.spec | infer_assets 0.4.33 sad')
 printf '%s\n' "$SD" | grep -q '^macos-arm64 aarch64-apple-darwin.zip$' && ok "platform-only file names (sad) are read, sad.spec doesn't hide them" || bad "sad-like names: $SD"

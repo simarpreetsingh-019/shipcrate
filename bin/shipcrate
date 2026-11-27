@@ -578,6 +578,19 @@ if [ $ADOPT_OK = 1 ]; then   # apps too: Stats builds and publishes its .dmg wit
           FB=$(printf '%s\n' "$NAMES" | grep -E '\.(tar\.gz|zip|tgz|tar\.xz)$' | sed -E 's/[-_].*//' | sort -u)
           [ "$(printf '%s\n' "$FB" | grep -c .)" = 1 ] && printf '%s' "$FB" | grep -qE '^[A-Za-z0-9.]+$' || FB=""
         fi
+        # any language: no platform file carries the name, but all start with one word (neovim ships nvim-…)
+        if [ -z "$FB" ]; then
+          PF=$(printf '%s\n' "$NAMES" | tr 'A-Z' 'a-z' | grep -E '(darwin|macos|apple|linux|windows|win64|osx)' | grep -E '\.(tar\.gz|zip|tgz|tar\.xz)$' || true)
+          if [ -n "$PF" ] && ! printf '%s\n' "$PF" | grep -qE "^$(printf '%s' "$BINARY" | tr 'A-Z' 'a-z' | sed 's/[.]/\\./g')[-_.]"; then
+            FB=$(printf '%s\n' "$PF" | sed -E 's/[-_].*//' | sort -u)
+            # (the word must be followed by the platform or a version: nvim-linux-…, not music-rpc-…)
+            printf '%s\n' "$PF" | grep -qvE "^$FB[-_](v?[0-9]|linux|darwin|macos|mac|osx|windows|win|apple|x86|x64|aarch|arm|amd|universal)" && FB=""
+            [ "$(printf '%s\n' "$FB" | grep -c .)" = 1 ] && printf '%s' "$FB" | grep -qE '^[a-z][a-z0-9]+$' \
+              && ! printf '%s' "$FB" | grep -qE '^(aarch64|arm64|x86|x64|amd64|i686|linux|darwin|macos|mac|osx|windows|win|win64|apple|universal)$' \
+              && [ ${#FB} -lt ${#BINARY} ] && printf '%s' "$BINARY" | tr 'A-Z' 'a-z' | grep -qE "^$(printf '%s' "$FB" | sed 's/./&.*/g')" || FB=""
+            # (only a short form of the guess, its letters in order: nvim from neovim; not app-… for ast-grep, not bottom for btm)
+          fi
+        fi
         [ -n "$FB" ] && [ "$FB" != "$BINARY" ] && { ADOPT_NOTE="${ADOPT_NOTE}Program name from your release files: $FB. "; BINARY=$FB; }
         INFERRED=$(printf '%s\n' "$NAMES" | infer_assets "$LV" "$BINARY" || true)
         INFERRED=$(printf '%s\n' "$INFERRED" | grep -E '^[A-Za-z0-9_-]+ [A-Za-z0-9._+{}-]+$' || true)   # file names from GitHub: safe characters only
