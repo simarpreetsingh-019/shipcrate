@@ -57,7 +57,15 @@ case "$MAJ.$MIN" in
   20[0-9][0-9].[1-9]|20[0-9][0-9].0[1-9]|20[0-9][0-9].1[0-2]) Y=$YYYY ;;
   [2-9][0-9].0[1-9]|[2-9][0-9].1[0-2]) [ "$MAJ" -le "$YY" ] && [ "$MAJ" -ge $((YY - 3)) ] && Y=$YY ;;   # 25.07 (zero-padded month)
 esac
-if [ -n "${Y:-}" ]; then
+# yazi: two-digit year, month and day with no zeros (26.9.1, 26.8.15) → today's date, 26.11.27
+case "$MAJ.$MIN.$PAT" in
+  [2-9][0-9].[1-9].[1-9]|[2-9][0-9].[1-9].[12][0-9]|[2-9][0-9].[1-9].3[01]|[2-9][0-9].1[0-2].[1-9]|[2-9][0-9].1[0-2].[12][0-9]|[2-9][0-9].1[0-2].3[01])
+    case "$BASE" in *.*.*.*) ;; *.*.*)
+      if [ -z "${Y:-}" ] && [ "$MAJ" -le "$YY" ] && [ "$MAJ" -ge $((YY - 3)) ]; then
+        D=$(date -u +%d); NEXT="$YY.${M#0}.${D#0}"; CALVER=1; DAYVER=1
+      fi ;; esac ;;
+esac
+if [ -n "${Y:-}" ] && [ -z "${DAYVER:-}" ]; then
   case "$MIN" in 0*) ;; *) M=${M#0} ;; esac
   BARE=""; case "$BASE" in *.*.*) ;; *) BARE=1 ;; esac   # 25.07: this project's first release of a month has no .0
   [ "$Y" = "$YY" ] && BARE=1

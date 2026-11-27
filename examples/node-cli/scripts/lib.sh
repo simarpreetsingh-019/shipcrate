@@ -95,9 +95,9 @@ manifest_binary() {
 # or undatum-macos-arm64; skips checksums, signatures, packages (.deb .rpm .dmg .msi .pkg .whl), source archives and
 # 32-bit or musl/gnullvm builds when a regular one exists (musl builds are also listed as linux-musl-ARCH).
 infer_assets() {
-  # (optional $2: the program's name; when some files start with it, only those count)
+  # (optional $2: the program's name; when some platform files start with it, only those count; sad.spec alone doesn't)
   _in=$(cat); _p=$(printf '%s' "${2:-}" | tr 'A-Z' 'a-z')
-  _np=$( [ -n "$_p" ] && printf '%s\n' "$_in" | tr 'A-Z' 'a-z' | grep -cE "^$(printf '%s' "$_p" | sed 's/[.]/\\./g')[-_.]" || true); _np=${_np:-0}
+  _np=$( [ -n "$_p" ] && printf '%s\n' "$_in" | tr 'A-Z' 'a-z' | grep -E '(darwin|macos|apple|linux|windows|win64|osx)' | grep -cE "^$(printf '%s' "$_p" | sed 's/[.]/\\./g')[-_.]" || true); _np=${_np:-0}
   printf '%s\n' "$_in" | awk -v ver="$1" -v pref="$( [ "$_np" -gt 0 ] && printf '%s' "$_p")" -v npref="$_np" '
     function lc(s) { return tolower(s) }
     /\.(sha256|sha512|sha256sum|sha512sum|sha256sums|bsdiff|xdelta|delta|patch|sig|pem|asc|minisig|b3|b2|md5|sha1|sigstore\.json|intoto\.jsonl|json|txt|deb|rpm|dmg|msi|whl|apk|appimage|AppImage|nupkg|sbom|spdx\.json)$/ { next }
