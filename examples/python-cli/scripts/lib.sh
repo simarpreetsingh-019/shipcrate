@@ -113,7 +113,7 @@ infer_assets() {
     pref != "" && index(tolower($0), pref) != 1 && npref > 0 { next }   # several programs (apify, actor): the one asked for
     { n = $0; l = lc(n)
       os = ""; if (l ~ /(apple-darwin|darwin|macos|[^a-z]mac[^a-z]|osx)/) os = "macos"; else if (l ~ /linux/) os = "linux"; else if (l ~ /(windows|[^a-z]win(64|32)?[^a-z]|pc-windows)/) os = "windows"
-      if (os == "" || l ~ /(i686|i386|32bit|armv7|arm-unknown|gnueabi|android|riscv|powerpc|ppc64|s390x|loongarch|mips|sparc)/) next   # (android: bottom, zoxide ship linux-android)
+      if (os == "" || l ~ /(i686|i386|32-?bit|armv7|arm-unknown|gnueabi|android|riscv|powerpc|ppc64|s390x|loongarch|mips|sparc)/) next   # (android: bottom, zoxide ship linux-android)
       if (os == "linux" && l ~ /[-_]arm(v[0-9])?[-_.]/) next   # old 32-bit ARM on Linux; on a Mac, arm is arm64 (bob-macos-arm.zip)
       score = 0; if (l ~ /(musl|gnullvm|-gnu\.zip|baseline)/) score += 10; score += length(n) / 100
       # another program that starts with the same name (croc-web_… next to croc_…): only when nothing else fits
