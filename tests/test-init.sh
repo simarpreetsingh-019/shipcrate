@@ -311,6 +311,11 @@ grep -q "^BINARY='nvim'" "$NV/release.conf" && ok "program named by its release 
 # a release with no platform files (desto: Python wheels only) still sets up
 printf '#!/bin/sh\ncase "$*" in\n  "release list"*) echo v0.12.6 ;;\n  "release view"*) echo editor.whl ;;\n  *) exit 1 ;;\nesac\n' > "$NB/gh"; rm -f "$NV/release.conf"
 PATH="$NB:$PATH" sh bin/shipcrate init "$NV" --yes --type cli --repo o/neovim --tap none >/dev/null 2>&1 && [ -f "$NV/release.conf" ] && ok "a release with no platform files still sets up (desto)" || bad "no platform files: init failed"
+# GoReleaser with one build per platform (cosign: binary: cosign-linux-{{ .Arch }}, then cosign-linux-pivkey-…): cosign
+CS="$WORK/signer"; mkdir -p "$CS"; printf 'module github.com/o/signer\n\ngo 1.21\n' > "$CS/go.mod"
+printf 'version: 2\nbuilds:\n  - id: linux\n    binary: cosign-linux-{{ .Arch }}\n  - id: pivkey\n    binary: cosign-linux-pivkey-pkcs11key-amd64\n  - id: darwin-arm64\n    binary: cosign-darwin-arm64\n' > "$CS/.goreleaser.yaml"
+sh bin/shipcrate init "$CS" --yes --type cli --lang go --repo o/signer --tap none >/dev/null 2>&1
+grep -q "^BINARY='cosign'" "$CS/release.conf" && ok "GoReleaser builds per platform: the name before the platform (cosign)" || bad "cosign: $(grep '^BINARY' "$CS/release.conf" 2>&1)"
 # Platform-only file names plus a stray file named after the program (sad: aarch64-apple-darwin.zip, sad.spec)
 SD=$(sh -c '. templates/common/scripts/lib.sh; printf "%s\n" aarch64-apple-darwin.zip x86_64-unknown-linux-gnu.zip sad.spec | infer_assets 0.4.33 sad')
 printf '%s\n' "$SD" | grep -q '^macos-arm64 aarch64-apple-darwin.zip$' && ok "platform-only file names (sad) are read, sad.spec doesn't hide them" || bad "sad-like names: $SD"

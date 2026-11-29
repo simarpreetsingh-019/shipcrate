@@ -486,7 +486,9 @@ if [ $ADOPT_OK = 1 ]; then   # apps too: Stats builds and publishes its .dmg wit
   elif ls "$TARGET"/.goreleaser.y*ml >/dev/null 2>&1; then
     RELEASE_BY=goreleaser; BUILD_WHERE=ci; GR=$(ls "$TARGET"/.goreleaser.y*ml | head -1)
     # the program's name: builds.binary (cli/cli: bin/gh → gh), when it's a plain name
-    GB=$(sed -n 's/^[[:space:]]*binary:[[:space:]]*["'"'"']\{0,1\}\([A-Za-z0-9._/-]*\)["'"'"']\{0,1\}[[:space:]]*$/\1/p' "$GR" | head -1); GB=${GB##*/}
+    GB=$(sed -n 's/^[[:space:]]*binary:[[:space:]]*["'"'"']\{0,1\}\([^"'"'"']*\)["'"'"']\{0,1\}[[:space:]]*$/\1/p' "$GR" | head -1); GB=${GB##*/}
+    # one build per platform (cosign: binary: cosign-linux-{{ .Arch }}, cosign-darwin-arm64): the name before the platform
+    GB=$(printf '%s' "$GB" | sed -E 's/\{\{.*//; s/[-_](linux|darwin|macos|windows|freebsd)([-_].*)?$//; s/[-_]+$//')
     case "$GB" in ""|*[!A-Za-z0-9._-]*) ;; *) BINARY=$GB ;; esac
     # archive names: GoReleaser's template → shipcrate placeholders (default: NAME_VERSION_OS_ARCH.tar.gz)
     # (one line, or a YAML block: name_template: >- followed by more-indented lines, folded with spaces;
