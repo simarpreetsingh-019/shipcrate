@@ -47,7 +47,10 @@ for a in $WANT; do
     [ "$(tr -d '\r' < "dist/dl/$a.sha256" | grep -oiE '(^|[^0-9a-f])[0-9a-f]{64}([^0-9a-f]|$)' | grep -oiE '[0-9a-f]{64}' | head -1 | tr 'A-F' 'a-f')" = "$sum" ] || die "$a doesn't match the release's own $a.sha256: not publishing a manifest"
   fi
   if [ -n "$LIST" ] && grep -qE "[[:space:]]\*?$a\$" dist/dl/sums.txt; then
-    grep -E "[[:space:]]\*?$a\$" dist/dl/sums.txt | grep -q "^$sum" || die "$a doesn't match the release's $LIST: not publishing a manifest"
+    want=$(grep -E "[[:space:]]\*?$a\$" dist/dl/sums.txt | head -1 | cut -d' ' -f1 | tr 'A-F' 'a-f')
+    # (caddy's checksums.txt holds SHA-512: 128 hex digits)
+    if [ ${#want} = 128 ]; then got=$( (shasum -a 512 "dist/dl/$a" 2>/dev/null || sha512sum "dist/dl/$a") | cut -d' ' -f1); else got=$sum; fi
+    [ "$want" = "$got" ] || die "$a doesn't match the release's $LIST: not publishing a manifest"
   fi
   echo "$sum  $a" > "dist/$a.sha256"
 done

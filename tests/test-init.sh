@@ -316,6 +316,26 @@ CS="$WORK/signer"; mkdir -p "$CS"; printf 'module github.com/o/signer\n\ngo 1.21
 printf 'version: 2\nbuilds:\n  - id: linux\n    binary: cosign-linux-{{ .Arch }}\n  - id: pivkey\n    binary: cosign-linux-pivkey-pkcs11key-amd64\n  - id: darwin-arm64\n    binary: cosign-darwin-arm64\n' > "$CS/.goreleaser.yaml"
 sh bin/shipcrate init "$CS" --yes --type cli --lang go --repo o/signer --tap none >/dev/null 2>&1
 grep -q "^BINARY='cosign'" "$CS/release.conf" && ok "GoReleaser builds per platform: the name before the platform (cosign)" || bad "cosign: $(grep '^BINARY' "$CS/release.conf" 2>&1)"
+# A checksum list with SHA-512 (caddy_2.11.9_checksums.txt): the file is checked with SHA-512; a wrong one is still refused
+CD="$WORK/caddy"; CG="$WORK/caddy-gh"; CF="$WORK/caddy-files"; mkdir -p "$CD" "$CG" "$CF"; printf 'module github.com/o/caddy\n\ngo 1.21\n' > "$CD/go.mod"
+sh bin/shipcrate init "$CD" --yes --type cli --lang go --repo o/caddy --tap none >/dev/null 2>&1
+sed -i.bak "s/^ASSET=.*/ASSET='caddy_{version}_{target}.tar.gz'/; s/^TARGETS=.*/TARGETS='linux-x64'/; s/^RELEASE_BY=.*/RELEASE_BY='goreleaser'/" "$CD/release.conf"
+printf 'program' > "$CF/caddy_1.0.0_linux-x64.tar.gz"
+( cd "$CF" && (shasum -a 512 caddy_1.0.0_linux-x64.tar.gz 2>/dev/null || sha512sum caddy_1.0.0_linux-x64.tar.gz) > caddy_1.0.0_checksums.txt )
+cat > "$CG/gh" <<GH
+#!/bin/sh
+case "\$*" in
+  "release view"*body*) echo notes ;;
+  "release view"*) ls "$CF" ;;
+  "release download"*) p=\$(printf '%s\\n' "\$@" | sed -n '/--pattern/{n;p;}'); o=\$(printf '%s\\n' "\$@" | sed -n '/--output/{n;p;}'); d=\$(printf '%s\\n' "\$@" | sed -n '/--dir/{n;p;}')
+    if [ -n "\$o" ]; then cp "$CF/\$p" "\$o"; else cp "$CF/\$p" "\$d/"; fi ;;
+  *) exit 1 ;;
+esac
+GH
+chmod +x "$CG/gh"
+( cd "$CD" && PATH="$CG:$PATH" WAIT_MINUTES=0 sh scripts/adopt-manifest.sh v1.0.0 --no-upload >/dev/null 2>&1 ) && ok "SHA-512 checksum list accepted (caddy)" || bad "caddy: SHA-512 list refused: $(cd "$CD" && PATH="$CG:$PATH" sh scripts/adopt-manifest.sh v1.0.0 --no-upload 2>&1 | tail -1)"
+printf 'tampered' > "$CF/caddy_1.0.0_linux-x64.tar.gz"
+( cd "$CD" && PATH="$CG:$PATH" WAIT_MINUTES=0 sh scripts/adopt-manifest.sh v1.0.0 --no-upload 2>&1 | grep -q "doesn't match" ) && ok "a file that doesn't match a SHA-512 list is refused" || bad "tampered file passed a SHA-512 list"
 # Platform-only file names plus a stray file named after the program (sad: aarch64-apple-darwin.zip, sad.spec)
 SD=$(sh -c '. templates/common/scripts/lib.sh; printf "%s\n" aarch64-apple-darwin.zip x86_64-unknown-linux-gnu.zip sad.spec | infer_assets 0.4.33 sad')
 printf '%s\n' "$SD" | grep -q '^macos-arm64 aarch64-apple-darwin.zip$' && ok "platform-only file names (sad) are read, sad.spec doesn't hide them" || bad "sad-like names: $SD"
