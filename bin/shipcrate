@@ -140,7 +140,8 @@ generate() {
   [ "$TYPE" = cli ] && set -- "$@" --targets "$TARGETS"
   [ "$TYPE" = app ] && [ "$BUNDLE_ID" != none ] && set -- "$@" --bundle-id "$BUNDLE_ID"
   set -- "$@" --release-by "${RELEASE_BY:-shipcrate}"
-  mkdir -p "$GEN_DIR" && { [ ! -f package.json ] || cp package.json "$GEN_DIR/"; } && SHIPCRATE_STATS="${STATS_SNAPSHOTS:-off}" sh "$KIT/bin/shipcrate" init "$GEN_DIR" "$@" >/dev/null && [ -f "$GEN_DIR/release.conf" ]
+  [ -n "${LIVE_DIR:-}" ] && set -- "$@" --live-dir "$LIVE_DIR"
+  mkdir -p "$GEN_DIR" && { [ ! -f package.json ] || cp package.json "$GEN_DIR/"; } && for pj in tests/package.json updater/package.json; do [ ! -f "$pj" ] || { mkdir -p "$GEN_DIR/${pj%/*}"; cp "$pj" "$GEN_DIR/$pj"; }; done && SHIPCRATE_STATS="${STATS_SNAPSHOTS:-off}" sh "$KIT/bin/shipcrate" init "$GEN_DIR" "$@" >/dev/null && [ -f "$GEN_DIR/release.conf" ]
 }
 
 # shipcrate workflows [--check | --write [FILE…]]: CI and release workflows regenerated from release.conf.
@@ -343,13 +344,13 @@ esac
 #   --no-adopt         use shipcrate's release workflow even if the repo already has a release pipeline
 # Dependency-free POSIX sh. Writes only inside the target directory; never touches the network.
 
-TARGET=.; NAME=""; TYPE=""; KLANG=""; REPO=""; TAP=""; DESC=""; BUNDLE=""; TARGETS=""; DRY=0; YES=0; FORCE=0; ADOPT_OK=1; FORCE_BY=""
+TARGET=.; NAME=""; TYPE=""; KLANG=""; REPO=""; TAP=""; DESC=""; BUNDLE=""; TARGETS=""; DRY=0; YES=0; FORCE=0; ADOPT_OK=1; FORCE_BY=""; FORCE_LIVE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) NAME="${2:?}"; shift ;;  --type) TYPE="${2:?}"; shift ;;  --lang) KLANG="${2:?}"; shift ;;
     --repo) REPO="${2:?}"; shift ;;  --tap) TAP="${2:?}"; shift ;;    --desc) DESC="${2:?}"; shift ;;
     --bundle-id) BUNDLE="${2:?}"; shift ;;  --targets) TARGETS="${2:?}"; shift ;;
-    --dry-run|-n) DRY=1 ;; --yes|-y) YES=1 ;; --force) FORCE=1 ;; --no-adopt) ADOPT_OK=0 ;; --release-by) FORCE_BY="${2:?}"; shift ;;
+    --dry-run|-n) DRY=1 ;; --yes|-y) YES=1 ;; --force) FORCE=1 ;; --no-adopt) ADOPT_OK=0 ;; --release-by) FORCE_BY="${2:?}"; shift ;; --live-dir) FORCE_LIVE="${2?}"; shift ;;
     -h|--help) init_usage; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) TARGET="$1" ;;
@@ -397,6 +398,8 @@ ask NAME "Product name" "${META_NAME:-$(basename "$TARGET")}"
 printf '%s' "$NAME" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}$' || die "the product name may use letters, digits, spaces and . _ + - only (got: $(printf '%s' "$NAME" | tr -cd '[:print:]' | cut -c1-40)); pass --name"
 # an Xcode project that builds a macOS application is an app (Stats); a Swift package or anything else is a cli
 GUESS_TYPE=cli; PBX=$(ls "$TARGET"/*.xcodeproj/project.pbxproj 2>/dev/null | head -1)
+# (or one folder down when there's none at the top: secretive keeps Sources/Secretive.xcodeproj; never a demo or test app)
+[ -n "$PBX" ] || PBX=$(ls "$TARGET"/*/*.xcodeproj/project.pbxproj 2>/dev/null | grep -viE '/(examples?|demos?|samples?|tests?|benchmarks?)/' | head -1 || true)
 if [ -n "$PBX" ] && grep -q 'com.apple.product-type.application"*;' "$PBX" && { grep -q 'SDKROOT = macosx' "$PBX" || ! grep -qE 'SDKROOT = (iphoneos|appletvos|watchos|xros)' "$PBX"; } \
    && ! grep -qs '\.executable(' "$TARGET/Package.swift"; then GUESS_TYPE=app; fi   # SwiftFormat: a package program + a companion app
 ask TYPE "Type: app (macOS .app) or cli" "$GUESS_TYPE"
@@ -707,6 +710,7 @@ if [ -n "$FAMS$(printf '%s' "$FAMS" | tr -d '\n')" ] && [ "$(printf '%s\n' "$FAM
   LIVE_DIR=$TOKEN
   ADOPT_NOTE="${ADOPT_NOTE}Several products release from this repo ($(printf '%s\n' "$FAMS" | sed 's/^$/(no prefix)/' | tr '\n' ' ' | sed 's/ $//')): this one uses tags '${TAG_PREFIX}X.Y.Z' and its own manifest folder ($LIVE_DIR/ on the shipcrate-channel branch). "
 fi
+[ -n "${FORCE_LIVE:-}" ] && LIVE_DIR=$FORCE_LIVE   # sync: the project's own folder (an empty copy has no tags to find it from)
 put LIVE_DIR "$LIVE_DIR"
 # Where installed copies look. Stable: the latest release's latest.json, or a monorepo product's own folder.
 # Beta: a "channel" release for projects shipcrate releases; for adopted projects the shipcrate-channel branch,
@@ -816,7 +820,8 @@ record() { ( cd "$TARGET" && mkdir -p .shipcrate && { cat .shipcrate/files.sha25
     printf '%s  %s\n' "$( (shasum -a 256 "$f" 2>/dev/null || sha256sum "$f") | cut -d' ' -f1)" "$f"; fi; done > .shipcrate/files.sha256.new && mv .shipcrate/files.sha256.new .shipcrate/files.sha256 ); }
 record
 # An ES-module Node package ("type": "module") would load updater/*.js as ESM: ship the CommonJS updater as .cjs.
-if [ "$KLANG" = node ] && grep -qE '"type"[[:space:]]*:[[:space:]]*"module"' "$TARGET/package.json" 2>/dev/null && [ -f "$TARGET/updater/update-check.js" ]; then
+# (also a folder's own package.json: arcane's tests/package.json says "type": "module" for everything under tests/)
+if [ "$KLANG" = node ] && cat "$TARGET/package.json" "$TARGET/tests/package.json" "$TARGET/updater/package.json" 2>/dev/null | grep -qE '"type"[[:space:]]*:[[:space:]]*"module"' && [ -f "$TARGET/updater/update-check.js" ]; then
   ( cd "$TARGET" && mv updater/update-check.js updater/update-check.cjs \
     && sed 's#updater/update-check\.js#updater/update-check.cjs#' tests/shipcrate/update-check.test.js > tests/shipcrate/update-check.test.cjs && rm tests/shipcrate/update-check.test.js )
   say "  ES-module package: updater/update-check.cjs (require it, or: import update from \"./updater/update-check.cjs\")"

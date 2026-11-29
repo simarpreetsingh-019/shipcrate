@@ -336,6 +336,21 @@ chmod +x "$CG/gh"
 ( cd "$CD" && PATH="$CG:$PATH" WAIT_MINUTES=0 sh scripts/adopt-manifest.sh v1.0.0 --no-upload >/dev/null 2>&1 ) && ok "SHA-512 checksum list accepted (caddy)" || bad "caddy: SHA-512 list refused: $(cd "$CD" && PATH="$CG:$PATH" sh scripts/adopt-manifest.sh v1.0.0 --no-upload 2>&1 | tail -1)"
 printf 'tampered' > "$CF/caddy_1.0.0_linux-x64.tar.gz"
 ( cd "$CD" && PATH="$CG:$PATH" WAIT_MINUTES=0 sh scripts/adopt-manifest.sh v1.0.0 --no-upload 2>&1 | grep -q "doesn't match" ) && ok "a file that doesn't match a SHA-512 list is refused" || bad "tampered file passed a SHA-512 list"
+# ES modules only under tests/ (arcane: tests/package.json "type": "module"): the Node updater and its test are .cjs
+AR="$WORK/arcane"; mkdir -p "$AR/tests"; printf '{\n  "name": "ar",\n  "version": "1.0.0",\n  "private": true\n}\n' > "$AR/package.json"; printf '{\n  "type": "module"\n}\n' > "$AR/tests/package.json"
+sh bin/shipcrate init "$AR" --yes --type cli --lang node --repo o/ar --tap none >/dev/null 2>&1
+[ -f "$AR/tests/shipcrate/update-check.test.cjs" ] && ( cd "$AR" && git init -q && sh tests/shipcrate/run.sh >/dev/null 2>&1 ) && ok "ES modules under tests/ (arcane): Node updater tests pass as .cjs" || bad "arcane: $(ls "$AR/tests/shipcrate" 2>&1 | tr '\n' ' ')"
+# A product's own manifest folder (monorepo, LIVE_DIR): sync keeps it (an empty copy has no tags to find it from)
+LD="$WORK/livedir"; mkdir -p "$LD"; printf '{\n  "name": "mono",\n  "version": "1.0.0"\n}\n' > "$LD/package.json"
+sh bin/shipcrate init "$LD" --yes --type cli --lang node --repo o/mono --tap none --live-dir mono >/dev/null 2>&1
+grep -q "shipcrate-channel/mono/latest.json" "$LD/updater/update-check.js" && ( cd "$LD" && git init -q && ! sh "$K/bin/shipcrate" sync --allow-dev --yes --dry-run 2>&1 | grep -qE '^\s+[+~✎] ' ) \
+  && ok "sync keeps a product's own manifest folder (LIVE_DIR, arcane)" || bad "LIVE_DIR lost on sync: $(cd "$LD" && sh "$K/bin/shipcrate" sync --allow-dev --yes --dry-run 2>&1 | grep -E '^\s+[+~✎] ' | head -2)"
+# A Mac app whose Xcode project is one folder down (osaurus: App/osaurus.xcodeproj): an app; a demo app there is not
+NA="$WORK/nested-app"; mkdir -p "$NA/App/Nest.xcodeproj"; printf 'productType = "com.apple.product-type.application";\nSDKROOT = macosx;\n' > "$NA/App/Nest.xcodeproj/project.pbxproj"
+sh bin/shipcrate init "$NA" --yes --lang swift --repo o/nest --tap none >/dev/null 2>&1
+ND="$WORK/nested-demo"; mkdir -p "$ND/Examples/Demo.xcodeproj"; printf 'productType = "com.apple.product-type.application";\nSDKROOT = macosx;\n' > "$ND/Examples/Demo.xcodeproj/project.pbxproj"; printf '// swift-tools-version:5.9\n' > "$ND/Package.swift"
+sh bin/shipcrate init "$ND" --yes --lang swift --repo o/demo --tap none >/dev/null 2>&1
+grep -q "^TYPE='app'" "$NA/release.conf" && grep -q "^TYPE='cli'" "$ND/release.conf" && ok "Xcode app one folder down is an app; an Examples/ demo app is not" || bad "nested app: $(grep -h '^TYPE' "$NA/release.conf" "$ND/release.conf" | tr '\n' ' ')"
 # Platform-only file names plus a stray file named after the program (sad: aarch64-apple-darwin.zip, sad.spec)
 SD=$(sh -c '. templates/common/scripts/lib.sh; printf "%s\n" aarch64-apple-darwin.zip x86_64-unknown-linux-gnu.zip sad.spec | infer_assets 0.4.33 sad')
 printf '%s\n' "$SD" | grep -q '^macos-arm64 aarch64-apple-darwin.zip$' && ok "platform-only file names (sad) are read, sad.spec doesn't hide them" || bad "sad-like names: $SD"
