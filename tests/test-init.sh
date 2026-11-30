@@ -469,6 +469,8 @@ r=$(printf 'bob-linux-x86_64.zip\nbob-linux-arm.zip\nbob-macos-arm.zip\nbob-maco
 [ "$r" = "linux-x64 bob-linux-x86_64.zip macos-arm64 bob-macos-arm.zip macos-x64 bob-macos-x86_64.zip " ] && ok "macOS arm is arm64, Linux arm is old ARM (bob)" || bad "bob: $r"
 r=$(printf 'typst-riscv64gc-unknown-linux-gnu.tar.xz\ntypst-powerpc64le-unknown-linux-gnu.tar.xz\ntypst-x86_64-unknown-linux-musl.tar.xz\n' | IA 0.15.1 | tr '\n' ' ')
 [ "$r" = "linux-musl-x64 typst-x86_64-unknown-linux-musl.tar.xz linux-x64 typst-x86_64-unknown-linux-musl.tar.xz " ] && ok "RISC-V and PowerPC builds are never taken for x64 (typst)" || bad "typst: $r"
+r=$(printf 'tilt.0.37.9.linux-alpine.x86_64.tar.gz\ntilt.0.37.9.linux.x86_64.tar.gz\ntilt.0.37.9.linux.arm.tar.gz\n' | IA 0.37.9 | tr '\n' ' ')
+[ "$r" = "linux-musl-x64 tilt.{version}.linux-alpine.x86_64.tar.gz linux-x64 tilt.{version}.linux.x86_64.tar.gz " ] && ok "Alpine builds (tilt linux-alpine) are the musl build, glibc stays linux-x64" || bad "tilt alpine: $r"
 r=$(printf 'hugo_0.170.1_darwin-universal.pkg\nhugo_0.170.1_linux-amd64.tar.gz\nhugo_0.170.1_linux-amd64.pkg\n' | IA 0.170.1 | tr '\n' ' ')
 [ "$r" = "linux-x64 hugo_{version}_linux-amd64.tar.gz macos-arm64 hugo_{version}_darwin-universal.pkg macos-x64 hugo_{version}_darwin-universal.pkg " ] && ok "a Mac .pkg is used when it's the only Mac download (hugo)" || bad "hugo: $r"
 grep -q 'pick macos-x64' templates/common/install.sh && grep -q 'install-rosetta' templates/common/install.sh && ok "Apple silicon falls back to an Intel-only build, and says when Rosetta is missing (mcfly)" || bad "install.sh: no Intel fallback on Apple silicon"

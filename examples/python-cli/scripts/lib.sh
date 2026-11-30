@@ -115,7 +115,7 @@ infer_assets() {
       os = ""; if (l ~ /(apple-darwin|darwin|macos|[^a-z]mac[^a-z]|osx)/) os = "macos"; else if (l ~ /linux/) os = "linux"; else if (l ~ /(windows|[^a-z]win(64|32)?[^a-z]|pc-windows)/) os = "windows"
       if (os == "" || l ~ /(i686|i386|32-?bit|armv7|arm-unknown|gnueabi|android|riscv|powerpc|ppc64|s390x|loongarch|mips|sparc)/) next   # (android: bottom, zoxide ship linux-android)
       if (os == "linux" && l ~ /[-_]arm(v[0-9])?[-_.]/) next   # old 32-bit ARM on Linux; on a Mac, arm is arm64 (bob-macos-arm.zip)
-      score = 0; if (l ~ /(musl|gnullvm|-gnu\.zip|baseline)/) score += 10; score += length(n) / 100
+      score = 0; if (l ~ /(musl|alpine|gnullvm|-gnu\.zip|baseline)/) score += 10; score += length(n) / 100
       # another program that starts with the same name (croc-web_… next to croc_…): only when nothing else fits
       if (pref != "") { rest = substr(l, length(pref) + 1); if (rest !~ /^[-_.]v?[0-9]/ && rest !~ /^[-_.](linux|darwin|macos|mac|osx|windows|win|apple|x86|x64|aarch|arm|amd|universal|unknown|pc)/) score += 5 }
       if (l ~ /\.pkg$/) { if (os != "macos") next; score += 30 }   # a Mac .pkg only as the last choice (hugo)
@@ -125,8 +125,8 @@ infer_assets() {
       # no CPU in the name (Mouser-macOS.zip, Mouser-Linux.zip): a guess that names stating the CPU always beat
       if (ar == "") { ar = (os == "macos" && l !~ /intel/) ? "arm64" : "x64"; score += 5 }
       pick(os "-" ar, n, score)
-      # musl builds (Alpine) as their own platform too, so install.sh there gets one that runs
-      if (os == "linux" && l ~ /musl/ && l !~ /gnullvm/) pick("linux-musl-" ar, n, score - 10)
+      # musl builds (Alpine; tilt names them linux-alpine) as their own platform too, so install.sh there gets one that runs
+      if (os == "linux" && l ~ /(musl|alpine)/ && l !~ /gnullvm/) pick("linux-musl-" ar, n, score - 10)
     }
     function pick(t, n, sc) { if (!(t in best) || sc < bs[t]) { best[t] = n; bs[t] = sc } }
     END { for (t in best) { n = best[t]; gsub(ver, "{version}", n); print t, n } }' | sort
