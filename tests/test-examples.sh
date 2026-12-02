@@ -12,7 +12,8 @@ W=$(mktemp -d); trap 'rm -rf "${W:?}"' EXIT
 for ex in rust-cli python-cli node-cli macos-app; do
   D="examples/$ex"; echo "• $ex"
   mkdir -p "$W/$ex"
-  eval "sh bin/shipcrate init '$W/$ex' --yes $(cat "$D/.shipcrate-init")" >/dev/null || { bad "init failed"; continue; }
+  # (in en_US.UTF-8, as on GitHub's Mac runners: a locale-sorted file list once passed here and failed there)
+  eval "LC_ALL=en_US.UTF-8 sh bin/shipcrate init '$W/$ex' --yes $(cat "$D/.shipcrate-init")" >/dev/null 2>&1 || { bad "init failed"; continue; }
   drift=""
   for f in $(cd "$W/$ex" && find . -type f ! -name .gitignore | sed 's#^\./##'); do
     cmp -s "$W/$ex/$f" "$D/$f" || drift="$drift $f"

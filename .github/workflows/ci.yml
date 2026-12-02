@@ -2,7 +2,13 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "README.md", "CONTRIBUTING.md", ".github/workflows/pages.yml"]
   pull_request:
+    paths-ignore: ["docs/**", "README.md", "CONTRIBUTING.md", ".github/workflows/pages.yml"]
+# a newer push to the same branch or pull request stops the older run
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
