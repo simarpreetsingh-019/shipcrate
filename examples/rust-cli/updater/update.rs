@@ -1005,8 +1005,13 @@ pub fn upgrade_at(exe: &Path, current: &str, rollback: bool, p: &Policy) -> Resu
 mod tests {
     use super::*;
 
+    // file:///C:/… on Windows (a raw C:\… path breaks the JSON and the URL), file:///tmp/… elsewhere
+    fn file_url(p: &Path) -> String {
+        format!("file:///{}", p.display().to_string().replace('\\', "/").trim_start_matches('/'))
+    }
+
     fn test_policy(manifest: &Path) -> Policy {
-        Policy { manifest: format!("file://{}", manifest.display()), url_prefix: "https://github.com/".into(), allow_file: true, allow_http_local: false }
+        Policy { manifest: file_url(manifest), url_prefix: "https://github.com/".into(), allow_file: true, allow_http_local: false }
     }
 
     #[test]
@@ -1094,8 +1099,8 @@ mod tests {
         let dir = env::temp_dir().join(format!("upd-live-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let (frozen, live) = (dir.join("latest.json"), dir.join("live.json"));
-        fs::write(&live, format!(r#"{{"version":"2.0.0","min_version":"1.5.0","live":"file://{}"}}"#, frozen.display())).unwrap();
-        fs::write(&frozen, format!(r#"{{"version":"2.0.0","live":"file://{}"}}"#, live.display())).unwrap();
+        fs::write(&live, format!(r#"{{"version":"2.0.0","min_version":"1.5.0","live":"{}"}}"#, file_url(&frozen))).unwrap();
+        fs::write(&frozen, format!(r#"{{"version":"2.0.0","live":"{}"}}"#, file_url(&live))).unwrap();
         let p = test_policy(&frozen);
         let body = fetch_manifest_body(&p).unwrap();
         assert!(body.contains("min_version")); // the live copy, not the frozen one; no loop back
@@ -1166,7 +1171,7 @@ mod tests {
         fs::write(&raw, "new").unwrap();
         let sha = sha256_file(&raw).unwrap();
         let m = root.join("latest.json");
-        fs::write(&m, manifest(&format!("file://{}", raw.display()), &sha).replace("x.tar.gz", &format!("{BINARY}-linux-x86_64"))).unwrap();
+        fs::write(&m, manifest(&file_url(&raw), &sha).replace("x.tar.gz", &format!("{BINARY}-linux-x86_64"))).unwrap();
         assert!(upgrade_at(&exe, "1.0.0", false, &test_policy(&m)).is_ok());
         assert_eq!(fs::read_to_string(&exe).unwrap(), "new");
         let _ = fs::remove_dir_all(&root);
@@ -1210,7 +1215,7 @@ mod tests {
         fs::write(&exe, "old").unwrap();
         fs::write(rel.join(BINARY), "new").unwrap();
         assert!(Command::new("tar").args(["-czf", "x.tar.gz", BINARY]).current_dir(&rel).status().unwrap().success());
-        let url = format!("file://{}", rel.join("x.tar.gz").display());
+        let url = file_url(&rel.join("x.tar.gz"));
         let m = rel.join("latest.json");
 
         // tampered: wrong checksum → nothing changes

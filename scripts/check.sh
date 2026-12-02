@@ -4,7 +4,7 @@
 set -u
 cd "$(dirname "$0")/.."
 MODE="${1:-push}"; FAIL=0
-step() { printf "• %-44s" "$1"; shift; OUT=$(sh -c "$*" 2>&1); if [ $? -eq 0 ]; then echo "✔"; else echo "✗"; FAIL=$((FAIL+1)); echo "$OUT" | tail -25 | sed 's/^/    /'; fi; }
+step() { printf "• %-44s" "$1"; shift; OUT=$(sh -c "$*" 2>&1); if [ $? -eq 0 ]; then echo "✔"; else echo "✗"; FAIL=$((FAIL+1)); { echo "$OUT" | grep -A6 "✗" | head -60; echo "$OUT" | tail -10; } | awk '!seen[$0]++' | sed 's/^/    /'; fi; }
 files() { if [ "$MODE" = "--quick" ]; then git diff --cached --name-only --diff-filter=ACM; else git ls-files; fi; }
 echo "shipcrate check ($MODE)"
 for f in bin/shipcrate skills/install.sh $(git ls-files '*.sh' 2>/dev/null) .githooks/*; do [ -f "$f" ] && step "sh -n $f" sh -n "$f"; done

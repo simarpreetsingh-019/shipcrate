@@ -589,7 +589,7 @@ if [ $ADOPT_OK = 1 ]; then   # apps too: Stats builds and publishes its .dmg wit
           if [ -n "$PF" ] && ! printf '%s\n' "$PF" | grep -qE "^$(printf '%s' "$BINARY" | tr 'A-Z' 'a-z' | sed 's/[.]/\\./g')[-_.]"; then
             FB=$(printf '%s\n' "$PF" | sed -E 's/[-_].*//' | sort -u)
             # (the word must be followed by the platform or a version: nvim-linux-…, not music-rpc-…)
-            printf '%s\n' "$PF" | grep -qvE "^$FB[-_](v?[0-9]|linux|darwin|macos|mac|osx|windows|win|apple|x86|x64|aarch|arm|amd|universal)" && FB=""
+            printf '%s\n' "$PF" | grep -qvE "^${FB}[-_](v?[0-9]|linux|darwin|macos|mac|osx|windows|win|apple|x86|x64|aarch|arm|amd|universal)" && FB=""
             [ "$(printf '%s\n' "$FB" | grep -c .)" = 1 ] && printf '%s' "$FB" | grep -qE '^[a-z][a-z0-9]+$' \
               && ! printf '%s' "$FB" | grep -qE '^(aarch64|arm64|x86|x64|amd64|i686|linux|darwin|macos|mac|osx|windows|win|win64|apple|universal)$' \
               && [ ${#FB} -lt ${#BINARY} ] && printf '%s' "$BINARY" | tr 'A-Z' 'a-z' | grep -qE "^$(printf '%s' "$FB" | sed 's/./&.*/g')" || FB=""
