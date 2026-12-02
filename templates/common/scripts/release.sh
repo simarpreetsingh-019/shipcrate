@@ -71,8 +71,8 @@ echo "$V" | grep -Eq '^[0-9]+(\.[0-9]+(\.[0-9]+)?)?(-[0-9A-Za-z.-]+)?$' || die "
 command -v gh >/dev/null || guard "install the GitHub CLI (brew install gh / winget install GitHub.cli) and run gh auth login"
 timed 20 gh auth status >/dev/null 2>&1 || guard "gh isn't signed in (or didn't answer in 20 s): run gh auth status"
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "tag $TAG already exists"
-LAST=$(release_tags | while read -r t; do echo "$t"; done | {
-  best=""; while read -r t; do if [ -z "$best" ] || ver_gt "$t" "$best"; then best=$t; fi; done; echo "$best"; })   # skips moving tags like v1
+LAST=$(release_tags recent | while read -r t; do echo "$t"; done | {
+  best=""; while read -r t; do if [ -z "$best" ] || ver_gt "$t" "$best"; then best=$t; fi; done; echo "$best"; })   # skips moving tags like v1, and an old numbering (flyctl)
 if [ -n "$LAST" ] && ! ver_gt "$V" "$(tag_version "$LAST")"; then die "$V isn't newer than the last release ($LAST)"; fi
 DECL=$(declared_version || true)
 [ -n "$DECL" ] && ver_gt "$DECL" "$V" && guard "$V is older than the version the project declares ($DECL): users would be offered a downgrade"

@@ -114,13 +114,13 @@ infer_assets() {
     { n = $0; l = lc(n)
       os = ""; if (l ~ /(apple-darwin|darwin|macos|[^a-z]mac[^a-z]|osx)/) os = "macos"; else if (l ~ /linux/) os = "linux"; else if (l ~ /(windows|[^a-z]win(64|32)?[^a-z]|pc-windows)/) os = "windows"
       if (os == "" || l ~ /(i686|i386|32-?bit|armv7|arm-unknown|gnueabi|android|riscv|powerpc|ppc64|s390x|loongarch|mips|sparc)/) next   # (android: bottom, zoxide ship linux-android)
-      if (os == "linux" && l ~ /[-_]arm(v[0-9])?[-_.]/) next   # old 32-bit ARM on Linux; on a Mac, arm is arm64 (bob-macos-arm.zip)
+      if (os == "linux" && l ~ /[-_]arm(v[0-9])?[-_.]/ && l !~ /arm[-_]64/) next   # old 32-bit ARM on Linux; on a Mac, arm is arm64 (bob-macos-arm.zip)
       score = 0; if (l ~ /(musl|alpine|gnullvm|-gnu\.zip|baseline)/) score += 10; score += length(n) / 100
       # another program that starts with the same name (croc-web_… next to croc_…): only when nothing else fits
       if (pref != "") { rest = substr(l, length(pref) + 1); if (rest !~ /^[-_.]v?[0-9]/ && rest !~ /^[-_.](linux|darwin|macos|mac|osx|windows|win|apple|x86|x64|aarch|arm|amd|universal|unknown|pc)/) score += 5 }
       if (l ~ /\.pkg$/) { if (os != "macos") next; score += 30 }   # a Mac .pkg only as the last choice (hugo)
       if (os == "windows" && l !~ /\.(zip|exe)$/) score += 20   # Windows: .zip or .exe over .tar.gz (supabase ships both)
-      ar = ""; if (l ~ /(aarch64|arm64)/ || (os == "macos" && l ~ /[-_]arm[-_.]/)) ar = "arm64"; else if (l ~ /(x86_64|amd64|x64|64bit)/) ar = "x64"   # (croc: Linux-64bit)
+      ar = ""; if (l ~ /(aarch64|arm[-_]?64)/ || (os == "macos" && l ~ /[-_]arm[-_.]/)) ar = "arm64"; else if (l ~ /(x86_64|amd64|x64|64bit|intel[-_]64)/) ar = "x64"   # (croc: Linux-64bit; git-town: linux_arm_64, linux_intel_64)
       if (ar == "" && os == "macos" && l ~ /universal/) { pick(os "-arm64", n, score + 3); pick(os "-x64", n, score + 3); next }
       # no CPU in the name (Mouser-macOS.zip, Mouser-Linux.zip): a guess that names stating the CPU always beat
       if (ar == "") { ar = (os == "macos" && l !~ /intel/) ? "arm64" : "x64"; score += 5 }
@@ -210,11 +210,21 @@ gh() {
 }
 
 # Release tags: TAG_PREFIX + version ("v1.2.0", or "srgn-v0.14.4" when a tool prefixes the package name).
-#   release_tags [stable]   this project's release tags, newest first (stable: no pre-releases)
+#   release_tags [stable|recent]   this project's release tags, newest first (stable: no pre-releases;
+#                                  recent: only tags from the last year of releases)
 release_tags() {
   tp="${TAG_PREFIX-v}"; tre=$(printf '%s' "$tp" | sed 's/[.[\*^$/]/\\&/g')
   case "$tp" in ""|v|*[!A-Za-z]*) one='' ;; *) one='|[0-9]+' ;; esac   # lf: r42 (never v2, which is often a moving major tag)
-  git tag -l "${tp}[0-9]*" --sort=-v:refname 2>/dev/null | grep -E "^${tre}([0-9]+\.[0-9]+(\.[0-9]+)?$one)$([ "${1:-}" = stable ] || echo '(-[0-9A-Za-z.-]+)?')\$" || true
+  # A project that changed its numbering (flyctl: v2023.11.0, then v0.5.22): tags more than a year older than the
+  # newest come after the rest, so the old scheme's higher numbers never count as the latest release
+  git for-each-ref --sort=-v:refname --format='%(refname:short) %(creatordate:unix)' "refs/tags/${tp}[0-9]*" 2>/dev/null |
+    grep -E "^${tre}([0-9]+\.[0-9]+(\.[0-9]+)?$one)$([ "${1:-}" = stable ] || echo '(-[0-9A-Za-z.-]+)?') " |
+    awk -v r="${1:-}" '{ t[NR] = $1; d[NR] = $2; if ($2 > m) m = $2 }
+      END { for (i = 1; i <= NR; i++) if (d[i] >= m - 31536000) print t[i]; if (r != "recent") for (i = 1; i <= NR; i++) if (d[i] < m - 31536000) print t[i] }' |
+    # pre-releases far above the latest stable one (flyctl's v2026.10.28-pr5332.1 build tags next to v0.5.22) aren't betas of the next version
+    awk -v tp="$tp" -v s="$([ "${1:-}" = stable ] || release_tags stable | head -1)" '
+      function major(x) { x = substr(x, length(tp) + 1); sub(/\..*/, "", x); return x + 0 }
+      s == "" || $0 !~ /-/ || major($0) <= major(s) + 1' || true
 }
 tag_version() { printf '%s' "${1#"${TAG_PREFIX-v}"}"; }   # srgn-v0.14.4 → 0.14.4
 

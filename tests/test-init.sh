@@ -311,6 +311,20 @@ grep -q "^BINARY='nvim'" "$NV/release.conf" && ok "program named by its release 
 # a release with no platform files (desto: Python wheels only) still sets up
 printf '#!/bin/sh\ncase "$*" in\n  "release list"*) echo v0.12.6 ;;\n  "release view"*) echo editor.whl ;;\n  *) exit 1 ;;\nesac\n' > "$NB/gh"; rm -f "$NV/release.conf"
 PATH="$NB:$PATH" sh bin/shipcrate init "$NV" --yes --type cli --repo o/neovim --tap none >/dev/null 2>&1 && [ -f "$NV/release.conf" ] && ok "a release with no platform files still sets up (desto)" || bad "no platform files: init failed"
+# Go programs in cmd/ with variants (redpanda connect: cmd/redpanda-connect and cmd/redpanda-connect-cloud, files for both): the plain one
+GV="$WORK/gocmds"; mkdir -p "$GV/.github/workflows" "$GV/cmd/stream" "$GV/cmd/stream-cloud" "$GV/cmd/stream-ai"; cp "$NV/.github/workflows/release.yml" "$GV/.github/workflows/"
+printf 'module example.com/gocmds\n\ngo 1.22\n' > "$GV/go.mod"; printf 'package lib\n' > "$GV/lib.go"
+for c in stream stream-cloud stream-ai; do printf 'package main\n\nfunc main() {}\n' > "$GV/cmd/$c/main.go"; done
+printf '#!/bin/sh\ncase "$*" in\n  "release list"*) echo v4.120.0 ;;\n  "release view"*) printf "stream-cloud_4.120.0_darwin_arm64.tar.gz\\nstream-cloud_4.120.0_linux_amd64.tar.gz\\nstream_4.120.0_darwin_arm64.tar.gz\\nstream_4.120.0_linux_amd64.tar.gz\\n" ;;\n  *) exit 1 ;;\nesac\n' > "$NB/gh"; chmod +x "$NB/gh"
+( cd "$GV" && git init -q && git -c user.email=t@x -c user.name=t commit -q --allow-empty -m init && git tag v4.120.0 ) 2>/dev/null
+PATH="$NB:$PATH" sh bin/shipcrate init "$GV" --yes --type cli --lang go --repo o/gocmds --tap none >/dev/null 2>&1
+grep -q "^BINARY='stream'" "$GV/release.conf" && grep -q "^ASSET_linux_x64='stream_{version}_linux_amd64.tar.gz'" "$GV/release.conf" && ok "Go cmd/ variants with release files for several: the plain program (redpanda-connect, not -cloud)" || bad "go cmd variants: $(grep -E '^(BINARY|ASSET_linux_x64)=' "$GV/release.conf" 2>&1)"
+# A project that changed its numbering (flyctl: v2023.11.0 three years ago, now v0.5.22, plus v2026.10.28-pr5332.1 build tags)
+FT="$WORK/renumbered"; mkdir -p "$FT"; ( cd "$FT" && git init -q &&
+  GIT_COMMITTER_DATE='2023-11-01T00:00:00' git -c user.email=t@x -c user.name=t commit -q --allow-empty -m old && git tag v2023.11.0 &&
+  git -c user.email=t@x -c user.name=t commit -q --allow-empty -m new && git tag v0.5.22 && git tag v2026.10.28-pr5332.1 ) 2>/dev/null
+r=$(cd "$FT" && sh -c '. "$1"; TAG_PREFIX=v; echo "$(release_tags stable | head -1) $(release_tags | head -1) $(release_tags recent | tr "\n" " ")"' sh "$OLDPWD/templates/common/scripts/lib.sh")
+[ "$r" = "v0.5.22 v0.5.22 v0.5.22 " ] && ok "a changed numbering: the newest scheme is the latest release, far-off build tags aren't betas (flyctl)" || bad "renumbered tags: $r"
 # GoReleaser with one build per platform (cosign: binary: cosign-linux-{{ .Arch }}, then cosign-linux-pivkey-…): cosign
 CS="$WORK/signer"; mkdir -p "$CS"; printf 'module github.com/o/signer\n\ngo 1.21\n' > "$CS/go.mod"
 printf 'version: 2\nbuilds:\n  - id: linux\n    binary: cosign-linux-{{ .Arch }}\n  - id: pivkey\n    binary: cosign-linux-pivkey-pkcs11key-amd64\n  - id: darwin-arm64\n    binary: cosign-darwin-arm64\n' > "$CS/.goreleaser.yaml"
@@ -471,6 +485,8 @@ r=$(printf 'typst-riscv64gc-unknown-linux-gnu.tar.xz\ntypst-powerpc64le-unknown-
 [ "$r" = "linux-musl-x64 typst-x86_64-unknown-linux-musl.tar.xz linux-x64 typst-x86_64-unknown-linux-musl.tar.xz " ] && ok "RISC-V and PowerPC builds are never taken for x64 (typst)" || bad "typst: $r"
 r=$(printf 'tilt.0.37.9.linux-alpine.x86_64.tar.gz\ntilt.0.37.9.linux.x86_64.tar.gz\ntilt.0.37.9.linux.arm.tar.gz\n' | IA 0.37.9 | tr '\n' ' ')
 [ "$r" = "linux-musl-x64 tilt.{version}.linux-alpine.x86_64.tar.gz linux-x64 tilt.{version}.linux.x86_64.tar.gz " ] && ok "Alpine builds (tilt linux-alpine) are the musl build, glibc stays linux-x64" || bad "tilt alpine: $r"
+r=$(printf 'git-town_linux_arm_64.tar.gz\ngit-town_linux_intel_64.tar.gz\ngit-town_macos_arm_64.tar.gz\ngit-town_macos_intel_64.tar.gz\n' | IA 24.2.0 | tr '\n' ' ')
+[ "$r" = "linux-arm64 git-town_linux_arm_64.tar.gz linux-x64 git-town_linux_intel_64.tar.gz macos-arm64 git-town_macos_arm_64.tar.gz macos-x64 git-town_macos_intel_64.tar.gz " ] && ok "arm_64 and intel_64 in file names (git-town)" || bad "git-town: $r"
 r=$(printf 'hugo_0.170.1_darwin-universal.pkg\nhugo_0.170.1_linux-amd64.tar.gz\nhugo_0.170.1_linux-amd64.pkg\n' | IA 0.170.1 | tr '\n' ' ')
 [ "$r" = "linux-x64 hugo_{version}_linux-amd64.tar.gz macos-arm64 hugo_{version}_darwin-universal.pkg macos-x64 hugo_{version}_darwin-universal.pkg " ] && ok "a Mac .pkg is used when it's the only Mac download (hugo)" || bad "hugo: $r"
 grep -q 'pick macos-x64' templates/common/install.sh && grep -q 'install-rosetta' templates/common/install.sh && ok "Apple silicon falls back to an Intel-only build, and says when Rosetta is missing (mcfly)" || bad "install.sh: no Intel fallback on Apple silicon"
